@@ -25,7 +25,8 @@ LANGSMITH_URL = "https://api.smith.langchain.com/api/v1/info"
 @router.get("", response_model=Health)
 def health() -> Health:
     s = get_settings()
-    return Health(ok=True, env=s.app_env, version=os.getenv("VERCEL_GIT_COMMIT_SHA", s.git_sha)[:7])
+    sha = os.getenv("VERCEL_GIT_COMMIT_SHA") or os.getenv("RENDER_GIT_COMMIT") or s.git_sha
+    return Health(ok=True, env=s.app_env, version=sha[:7])
 
 
 def _timed(fn) -> dict[str, Any]:
