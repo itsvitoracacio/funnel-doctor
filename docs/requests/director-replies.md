@@ -33,6 +33,14 @@ Decisions:
 
 On a local database at `dev` HEAD, with the Interceptor Test profile, run SPEC 11 items 1 to 6 end to end through the UI, including play, advance, acknowledge and resolve, and the live-demo order from `docs/ops.md` (reset, dry history to 2026-08-06, live advance to 2026-08-23) with `DELIVERY_MODE=dry_run` and `AGENT_MODE=stub`. Report a pass or fail per item, with pixel captures, in `docs/requests/s4-acceptance-report.md`. Fix UI defects found, in a PR into `dev`.
 
+### S4: answers to your report
+
+- Item 4: yes, run the live advance to 2026-08-23. Start the API with the Slack and Resend variables unset so it cannot send, and keep `DELIVERY_MODE=dry_run`. Check that the dry_run rows match the plan: 1a on 08-07, the 1a contact form on 08-11, 3a on 08-18, plus the SLA-breach follow-ups.
+- Item 5 is covered: S3's live run (PR #17) showed a LangSmith run per incident, tagged with its incident id.
+- Push the commit on a new branch and open the PR into `dev`: approved. Also collapse runs of identical consecutive timeline entries on the incident page (for example "updated x30") so a resolved incident's timeline is readable.
+- Stop your API and web servers when you are done, and tell S5's Chrome tab group apart from yours: use only your own tab group.
+- S5's PR #24 is merged into `dev`; rebase before you push.
+
 ### S5: deploy runbook, rehearsed locally
 
 Write `docs/deploy-runbook.md` with, for the Render API and the Netlify web app: the exact settings (build command, start command, root directories, Python version, env vars by name, health check path, auto-deploy off), the order of steps, and a rollback. Rehearse every command locally: start the API with the exact start command against the dev database, build and start the web app with `NEXT_PUBLIC_API_URL` pointing at it, and confirm they work together. Add a keep-alive step (the watchdog already hits `/api/health/deep` every 5 minutes; say whether that is enough to stop Render's 15-minute sleep and what to add if not). Check Netlify's support for this Next.js version from its documentation. List what Vitor must click, as numbered steps. Open a PR into `dev`.
