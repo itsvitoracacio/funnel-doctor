@@ -53,7 +53,7 @@ A rule is a pure function `evaluate(conn, as_of) -> list[Finding]` (`app/engine/
 
 Work logged inside the response window with the status never updated is a pending fix (cause 5), not an alert: the weekly `corrected` series counts it as worked, and no incident opens for it. An item with no activity and no status change still alerts.
 
-The generic rule opens an incident only at 3+ findings for the same entity within 7 days, so a single stray failure does not page anyone. Specific rules open on the first finding.
+The generic rule opens an incident only at 15+ findings for the same entity within 7 days (`GENERIC_MIN_FINDINGS` in `engine/runner.py`), so a single stray failure does not page anyone. Specific rules open on the first finding.
 
 ### Incidents
 

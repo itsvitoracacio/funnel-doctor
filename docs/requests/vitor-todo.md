@@ -4,15 +4,10 @@ In order. The director updates this file each round.
 
 ## Now
 
-- [x] Neon passwords rotated; Vercel Authentication off; Interceptor connected.
-- [ ] Tell me "merge to prod" once you read the dev to prod PR (I open it and wait for you).
-- [ ] Open a new S2 session in `funnel-doctor-s2-detection` and send: "You are session S2, round 2, of Funnel Doctor. Create branch `feat/s2-wiring` from `origin/dev`, read `CLAUDE.md`, `docs/SPEC.md` and your section of `docs/requests/director-replies.md`, then do round 2."
-- [ ] Send S3, S4 and S5 the same message: "Update from `dev`, then read your section of `docs/requests/director-replies.md` and do round 2." S5 waits by itself until prod has the merge.
-
-## Triggers: who to tell what, and when
-
-- [ ] S2's PR is open: tell S3 "S2's PR is up, do your round 2 review. The live run with real Slack and email is approved." (Approval stands unless I say otherwise.)
-- [ ] S2's PR is merged and dev has deployed: tell S4 "S2 merged, do the re-test", and tell S5 "S2 merged, run the dev backfill". Tell me too, so I open the second `dev` to `prod` PR.
+- [x] Neon passwords rotated; Vercel Authentication off; Interceptor connected; first prod merge done.
+- [ ] Check your inbox for "[Funnel Doctor] dev is DOWN" (the watchdog drill email). Reply here whether it arrived.
+- [ ] Send S4 "S2 merged, do the re-test", and S5 "S2 merged, run the dev backfill". S3 already runs. S1 and S2 sessions can close.
+- [ ] Tell me "merge to prod" for the second `dev` to `prod` PR when I open it.
 
 ## Before the demo
 
