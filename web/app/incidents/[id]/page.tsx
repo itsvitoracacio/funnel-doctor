@@ -7,6 +7,19 @@ import { fmtDt, usd } from "@/lib/time";
 import { H2, Kv, L, Load, Muted, State, Title } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 
+/** Runs of the same kind in a row ("updated" x30) become one line. */
+function collapseTimeline(rows: S["TimelineEntry"][]) {
+  const out: { at: string; last: string; kind: string; count: number; detail?: S["TimelineEntry"]["detail"] }[] = [];
+  for (const r of rows) {
+    const prev = out[out.length - 1];
+    if (prev && prev.kind === r.kind) {
+      prev.count += 1;
+      prev.last = r.at;
+    } else out.push({ at: r.at, last: r.at, kind: r.kind, count: 1, detail: r.detail });
+  }
+  return out;
+}
+
 function Clock({ label, due, breached, done, asOf }: { label: string; due: string; breached: boolean; done?: string | null; asOf: string }) {
   const hrs = (Date.parse(due) - Date.parse(asOf)) / 3_600_000;
   return (
@@ -160,11 +173,13 @@ export default function IncidentPage({ params }: PageProps<"/incidents/[id]">) {
               <div className="text-muted-foreground">– no events</div>
             ) : (
               <ul className="space-y-0.5 text-xs">
-                {i.timeline!.map((t, n) => (
+                {collapseTimeline(i.timeline!).map((t, n) => (
                   <li key={n}>
                     <span className="inline-block w-40 text-muted-foreground">{fmtDt(t.at)}</span>
-                    <span className="font-semibold">{t.kind}</span>{" "}
-                    <Muted>{t.detail && Object.keys(t.detail).length ? JSON.stringify(t.detail) : ""}</Muted>
+                    <span className="font-semibold">{t.kind}</span>
+                    {t.count > 1 && <span> ×{t.count}</span>}{" "}
+                    <Muted>{t.count === 1 && t.detail && Object.keys(t.detail).length ? JSON.stringify(t.detail) : ""}</Muted>
+                    {t.count > 1 && t.last !== t.at && <Muted>until {fmtDt(t.last)}</Muted>}
                   </li>
                 ))}
               </ul>
