@@ -78,6 +78,7 @@ class R3a(_SpecificRule):
 
 class Generic:
     """Any input with a failed step that no specific rule claimed: one finding at its first failed step.
+    Work logged but status not updated is left out: it is a pending fix, not an alert.
     Entity = '<step>:<form_id or reason>'. The runner decides when a group of these becomes an incident (3+ in 7 days)."""
 
     id = "R-generic"
@@ -93,6 +94,10 @@ class Generic:
             if t.verdict != "failed" or t.failed_causes & {"1a", "2b", "3a"}:
                 continue
             first = t.failed[0]
+            if first.step == "status_updated":
+                # Work was logged in the window (sales_activity is ok) but the status never moved: a pending fix
+                # (train reps or automate the update), not an alert. The input stays `failed` in the event list.
+                continue
             out.append(
                 _finding(snap, t, first.step, first.cause_id, generic_entity(t, first.step, first.code))
             )
