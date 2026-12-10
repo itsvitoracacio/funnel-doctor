@@ -4,10 +4,11 @@ In order. The director updates this file each round.
 
 ## Now
 
-- [x] Neon passwords rotated; Vercel Authentication off; Interceptor connected; first prod merge done.
-- [ ] Check your inbox for "[Funnel Doctor] dev is DOWN" (the watchdog drill email). Reply here whether it arrived.
-- [ ] Send S4 "S2 merged, do the re-test", and S5 "S2 merged, run the dev backfill". S3 already runs. S1 and S2 sessions can close.
-- [ ] Tell me "merge to prod" for the second `dev` to `prod` PR when I open it.
+- [x] Neon passwords rotated; Vercel Authentication off; Interceptor connected; first prod merge done; round 2 sessions done.
+- [ ] Vercel stopped deploying ("rate limited, retry in 24 hours", Hobby plan). Open vercel.com, project `funnel-doctor-api`, Deployments, and note when the limit lifts. If your deadline is before that, tell me: the options are Vercel Pro (paid, lifts the limit) or presenting on the current deployments plus local backfills.
+- [ ] Check your inbox for "[Funnel Doctor] dev is DOWN" and the Slack channel for 3 threads of 3 messages and 9 emails from S3's live run. Tell me what arrived.
+- [ ] Send S5 and S4 "Read your section of `docs/requests/director-replies.md` (round 3b) and do it."
+- [ ] PR #19 (`dev` to `prod`) waits for the deploy limit. Do not merge it before it lifts.
 
 ## Before the demo
 
