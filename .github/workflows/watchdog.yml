@@ -1,0 +1,66 @@
+name: watchdog
+# Outside the app and outside Slack: if the deep health call fails, times out or reports ok:false,
+# this job emails the owner through the Resend API directly.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [dev, prod]
+    env:
+      TARGET: ${{ matrix.target }}
+      API_URL: ${{ matrix.target == 'prod' && vars.PROD_API_URL || vars.DEV_API_URL }}
+      BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS }}
+    steps:
+      - name: Deep health
+        id: probe
+        run: |
+          set -u
+          if [ -z "${API_URL:-}" ]; then echo "reason=repository variable ${TARGET^^}_API_URL is not set" >> "$GITHUB_OUTPUT"; echo "failed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          hdr=()
+          [ -n "${BYPASS:-}" ] && hdr=(-H "x-vercel-protection-bypass: ${BYPASS}")
+          code=$(curl -sS -X POST --max-time 25 -o body.json -w '%{http_code}' "${hdr[@]}" \
+                   "${API_URL%/}/api/health/deep?source=watchdog" 2>curl.err) || true
+          echo "http=$code"; cat body.json 2>/dev/null || true; echo; cat curl.err || true
+          ok=$(jq -r '.ok // empty' body.json 2>/dev/null || true)
+          if [ "$code" = "200" ] && [ "$ok" = "true" ]; then
+            echo "failed=false" >> "$GITHUB_OUTPUT"
+          else
+            if [ "$code" = "000" ]; then why="no response within 25 s ($(tr -d '\n' < curl.err))"
+            elif [ "$ok" = "false" ]; then why="HTTP $code, ok:false"
+            else why="HTTP $code"; fi
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+            echo "reason=$why" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Email the owner (Resend, direct)
+        if: steps.probe.outputs.failed == 'true'
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          REASON: ${{ steps.probe.outputs.reason }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          failing=$(jq -r '[.checks // {} | to_entries[] | select(.value.ok == false) | "\(.key): \(.value.error // .value.status // "failed")"] | join("; ")' body.json 2>/dev/null || true)
+          text=$(printf 'Funnel Doctor watchdog: %s is unhealthy.\n\nReason: %s\nFailing checks: %s\nEndpoint: %s/api/health/deep\nRun: %s\n\nRunbook: docs/ops.md, section "Watchdog email".' \
+                 "$TARGET" "$REASON" "${failing:-none reported}" "${API_URL%/}" "$RUN_URL")
+          jq -n --arg to "$ALERT_EMAIL_TO" --arg subject "[Funnel Doctor] $TARGET is DOWN" --arg text "$text" \
+            '{from:"Funnel Doctor Watchdog <onboarding@resend.dev>", to:[$to], subject:$subject, text:$text}' > mail.json
+          code=$(curl -sS -o resp.json -w '%{http_code}' https://api.resend.com/emails \
+                   -H "Authorization: Bearer $RESEND_API_KEY" -H 'Content-Type: application/json' -d @mail.json)
+          echo "resend http=$code"; cat resp.json; echo
+          [ "$code" = "200" ]
+
+      - name: Fail the run when unhealthy
+        if: steps.probe.outputs.failed == 'true'
+        run: exit 1
