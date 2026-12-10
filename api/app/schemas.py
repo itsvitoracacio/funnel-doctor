@@ -173,6 +173,10 @@ class WeeklyPoint(BaseModel):
 class WeeklyReport(BaseModel):
     as_of: datetime
     points: list[WeeklyPoint]
+    definitions: dict[str, str] = Field(
+        default={},
+        description="series name -> plain-language definition plus the SQL used, so a reader can check the chart",
+    )
 
 
 class WeeklyCheck(BaseModel):

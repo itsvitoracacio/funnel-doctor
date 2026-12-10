@@ -14,7 +14,11 @@ router = APIRouter(prefix="/api/weekly", tags=["weekly"])
 @router.get("", response_model=WeeklyReport)
 def weekly(as_of: datetime | None = None) -> WeeklyReport:
     t = as_of or mock.FRONTIER
-    return WeeklyReport(as_of=t, points=mock.weekly_points(t))
+    return WeeklyReport(
+        as_of=t,
+        points=mock.weekly_points(t),
+        definitions={"reported": "mock", "recomputed": "mock", "corrected": "mock"},
+    )
 
 
 @router.get("/verify", response_model=list[WeeklyCheck])
