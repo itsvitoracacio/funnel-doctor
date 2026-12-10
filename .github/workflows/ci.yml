@@ -1,0 +1,38 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [dev, prod]
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: api } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest -q
+      - name: contract is up to date
+        working-directory: .
+        run: |
+          scripts/export_openapi.sh
+          git diff --exit-code docs/openapi.json
+
+  web:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: generated types are up to date
+        run: |
+          bun run gen:api
+          git diff --exit-code lib/api-types.ts
+      - run: bun run lint
+      - run: bun run build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8000
