@@ -4,11 +4,11 @@ Read `docs/SPEC.md` first, then your brief in `docs/sessions/`. The spec is the 
 
 ## How we work
 
-- **One owner per file** (SPEC section 10). Edit only what your brief says you own. Need something elsewhere (a schema field, a constant, an interface change)? Write `docs/requests/<session>-<topic>.md`, commit it, and tell Vitor to relay it to the director session. Do not work around it.
-- **Contract first.** `api/app/schemas.py` is the HTTP contract and is not yours to edit. If your router needs a field that is missing, make a request. Mocks in `api/app/mock.py` keep every endpoint answering until its owner replaces it.
-- **Git.** Work in your own worktree on your own `feat/<slug>` branch (`scripts/worktree.sh <slug>` creates both). Conventional Commits (`feat(api): ...`, `fix(web): ...`), small commits, a body that says why. Rebase on `dev` often. Never push to `dev` or `prod`; push your feature branch and open a PR into `dev` when the brief's definition of done is met. No force-push.
-- **Verification is part of the work.** Run the checks named in your brief and show the output in the PR description. Web output is verified in a real browser (Interceptor skill), not with curl. Say what you could not verify.
-- **Time is short.** The whole system ships today. Prefer the simplest thing that meets the spec; do not build what the brief does not list.
+- One owner per file (SPEC section 10). Edit only what your brief says you own. Need something elsewhere (a schema field, a constant, an interface change)? Write `docs/requests/<session>-<topic>.md`, commit it, and tell Vitor to relay it to the director session. Do not work around it.
+- Contract first. `api/app/schemas.py` is the HTTP contract and is not yours to edit. If your router needs a field that is missing, make a request. Mocks in `api/app/mock.py` keep every endpoint answering until its owner replaces it.
+- Git. Work in your own worktree on your own `feat/<slug>` branch (`scripts/worktree.sh <slug>` creates both). Conventional Commits (`feat(api): ...`, `fix(web): ...`), small commits, a body that says why. Rebase on `dev` often. Never push to `dev` or `prod`; push your feature branch and open a PR into `dev` when the brief's definition of done is met. No force-push.
+- Verification is part of the work. Run the checks named in your brief and show the output in the PR description. Web output is verified in a real browser (Interceptor skill), not with curl. Say what you could not verify.
+- Time is short. The whole system ships today. Prefer the simplest thing that meets the spec; do not build what the brief does not list.
 
 ## Stack and commands
 

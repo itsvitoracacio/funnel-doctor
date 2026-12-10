@@ -4,15 +4,15 @@ Funnel Doctor watches the MQL pipeline of a B2B company (Quillon Labs, invented 
 
 | Cause | What broke | Step | Items | Value at stake |
 |---|---|---|---|---|
-| **1a** | v2 demo and contact forms (new IDs after the CMS migration) never create an MQL | mql_created | 48 | $1.23M |
-| **2b** | Routing table not updated after the FY27 territory change; MQLs go to ADs who left | routed | 28 | $0.96M |
-| **3a** | #mql-emea was archived; every alert to it fails (`channel_not_found`) | notified | 61 | $2.08M |
+| 1a | v2 demo and contact forms (new IDs after the CMS migration) never create an MQL | mql_created | 48 | $1.23M |
+| 2b | Routing table not updated after the FY27 territory change; MQLs go to ADs who left | routed | 28 | $0.96M |
+| 3a | #mql-emea was archived; every alert to it fails (`channel_not_found`) | notified | 61 | $2.08M |
 
-Everything else that fails is caught by a generic fallback (rule per step, diagnosed by the agent). The numbers above are the **regression oracle**: the detection rules must reproduce the item counts (`app/constants.py: ORACLE_CAUSE_COUNTS`, `rc.flag_long` in the dev database).
+Everything else that fails is caught by a generic fallback (rule per step, diagnosed by the agent). The numbers above are the regression oracle: the detection rules must reproduce the item counts (`app/constants.py: ORACLE_CAUSE_COUNTS`, `rc.flag_long` in the dev database).
 
 ## 1. The pipeline: six steps per input
 
-An **input** is a form submission or a list-import MQL. The system checks every input at every step.
+An input is a form submission or a list-import MQL. The system checks every input at every step.
 
 | # | Step (`Step`) | Expected | Fails when | Source tables |
 |---|---|---|---|---|
@@ -20,7 +20,7 @@ An **input** is a form submission or a list-import MQL. The system checks every 
 | 2 | `mql_created` | A qualifying submission creates an `mql_events` row at the same timestamp | no row for the submission | form_submissions, mql_events |
 | 3 | `routed` | A `routing_log` row assigns an AD who is active and is the account's AD as of that time | owner inactive as of the MQL date, or equals the `old_ad` of a territory change already in force; `SYS-QUEUE` is a weaker failure (no account) | routing_log, team, territory_changes, accounts |
 | 4 | `notified` | A `notifications_log` row exists and `delivered = true` | `delivered = false`, or no row (list imports) | notifications_log |
-| 5 | `sales_activity` | An AD logs activity on the MQL's own contact within the response window, **or** the status moved | neither happened by `window_end` | ad_activity, mql_status_history |
+| 5 | `sales_activity` | An AD logs activity on the MQL's own contact within the response window, or the status moved | neither happened by `window_end` | ad_activity, mql_status_history |
 | 6 | `status_updated` | The status moves off `MQL` within the response window (this is "worked", as the weekly report counts it) | still `MQL` at `window_end` | mql_status_history |
 
 - Response window: P1 (demo, partner forms) = 24 hours; P2 (everything else, all imports) = 5 weekdays Mon-Fri, same time of day, a weekend start counts as Monday 00:00. Port of `rc.add_bdays` in `db/root_causes.sql`.
@@ -32,9 +32,9 @@ An **input** is a form submission or a list-import MQL. The system checks every 
 ## 2. Time: a virtual clock and a frontier
 
 - The data covers 2026-04-01 to 2026-09-30 (UTC). `sim_state` holds `sim_start`, `sim_end`, `frontier`, `tick_seconds` (86400: one daily check).
-- **Every read endpoint takes `as_of`** (default: the frontier). The system must show exactly what it would have known at that moment. See `api/app/asof.py` for the traps: several columns in the source describe *today* (`status_today`, `current_owner`, `accounts.ad_owner`, `team.active`).
-- **Time travel is a filter.** Derived state (incidents, findings, deliveries) carries virtual timestamps; reading at an earlier `as_of` just hides what had not happened yet. Nothing is recomputed or deleted when you go back.
-- **Advancing is the only thing that writes.** `POST /api/sim/advance {to, deliver}` runs one tick per day from the frontier to `to`: each tick evaluates the rules as of that day, opens/updates/resolves incidents, asks the agent for a diagnosis, and sends alerts (Slack and email) when `deliver` is true. Idempotent: ticking a day twice changes nothing. Alerts are sent only the first time the frontier passes a moment.
+- Every read endpoint takes `as_of` (default: the frontier). The system must show exactly what it would have known at that moment. See `api/app/asof.py` for the traps: several columns in the source describe *today* (`status_today`, `current_owner`, `accounts.ad_owner`, `team.active`).
+- Time travel is a filter. Derived state (incidents, findings, deliveries) carries virtual timestamps; reading at an earlier `as_of` just hides what had not happened yet. Nothing is recomputed or deleted when you go back.
+- Advancing is the only thing that writes. `POST /api/sim/advance {to, deliver}` runs one tick per day from the frontier to `to`: each tick evaluates the rules as of that day, opens/updates/resolves incidents, asks the agent for a diagnosis, and sends alerts (Slack and email) when `deliver` is true. Idempotent: ticking a day twice changes nothing. Alerts are sent only the first time the frontier passes a moment.
 - A backfill from `sim_start` to `sim_end` runs with `deliver=false`, so the demo can start with history in place without spamming Slack. During the presentation, advance with `deliver=true` to show the real alerts arrive.
 - `POST /api/sim/reset` empties the derived tables and moves the frontier back to `sim_start`.
 
@@ -42,11 +42,11 @@ An **input** is a form submission or a list-import MQL. The system checks every 
 
 ### Rules
 
-A **rule** is a pure function `evaluate(conn, as_of) -> list[Finding]` (`app/engine/types.py`). Same data and same `as_of` give the same findings. No LLM is involved in detection.
+A rule is a pure function `evaluate(conn, as_of) -> list[Finding]` (`app/engine/types.py`). Same data and same `as_of` give the same findings. No LLM is involved in detection.
 
 | Rule | cause_id | step | Finding (one per item) | entity_key (defines the incident) |
 |---|---|---|---|---|
-| R-1a | `1a` | mql_created | a submission with no MQL on a form that created **no** MQL in the trailing 14 days and has 3+ unmatched submissions (a form outage). `found_at` = submission time + 15 min | `form_id` |
+| R-1a | `1a` | mql_created | a submission with no MQL on a form that created no MQL in the trailing 14 days and has 3+ unmatched submissions (a form outage). `found_at` = submission time + 15 min | `form_id` |
 | R-2b | `2b` | routed | an MQL assigned to the `old_ad` of a territory change whose `effective_date` is on or before the MQL date (the EDA definition). Evidence includes `team.active/end_date` of that AD. `found_at` = `assigned_at` | the old AD's `user_id` |
 | R-3a | `3a` | notified | a `notifications_log` row with `delivered = false`. `found_at` = `sent_at` | `channel` |
 | generic | `generic:<step>` | any | any item whose step failed and that no specific rule claimed (partial form failures such as the free-mail newsletter submissions, customer accounts, no activity, status not updated, import with no alert, SYS-QUEUE routing) | `<step>:<form_id or reason>` |
@@ -56,31 +56,31 @@ The generic rule opens an incident only at 3+ findings for the same entity withi
 ### Incidents
 
 - One incident per `(cause_id, entity_key)` episode. Findings attach to it (`incident_findings`); count and value at any `as_of` = findings with `found_at <= as_of`.
-- `opened_at` = the tick at which the first finding was seen. **Status is derived from timestamps**, never stored: `resolved` if `resolved_at <= as_of`; else `acknowledged` if `acknowledged_at <= as_of`; else `open`.
-- **Auto-resolve:** an incident resolves when its entity has produced no new finding for 7 days *and* the rule's condition no longer holds for new events. In this dataset 1a, 2b and 3a never recover, so they stay open and breach their SLAs: that is the point of the demo. Manual `acknowledge` and `resolve` set the timestamp to the frontier.
-- **Severity and SLA** (`app/sla.py`): critical = a stage is fully broken (a form with zero MQLs, a channel with 100% failures); high = a segment is affected or value at stake is at least $250k; medium = everything else. SLA hours are virtual: critical ack 4h / resolve 24h, high 24h / 72h, medium 72h / 168h. The first tick after `sla_*_due_at` passes records an `sla_breach` event and sends one `sla_breach` alert.
-- **Value at stake** = `VALUE_PER_LEAD_USD` ($34,166) per finding whose account is tier A, B or C; $0 otherwise (the Prioritization tab of the EDA).
+- `opened_at` = the tick at which the first finding was seen. Status is derived from timestamps, never stored: `resolved` if `resolved_at <= as_of`; else `acknowledged` if `acknowledged_at <= as_of`; else `open`.
+- Auto-resolve: an incident resolves when its entity has produced no new finding for 7 days *and* the rule's condition no longer holds for new events. In this dataset 1a, 2b and 3a never recover, so they stay open and breach their SLAs: that is the point of the demo. Manual `acknowledge` and `resolve` set the timestamp to the frontier.
+- Severity and SLA (`app/sla.py`): critical = a stage is fully broken (a form with zero MQLs, a channel with 100% failures); high = a segment is affected or value at stake is at least $250k; medium = everything else. SLA hours are virtual: critical ack 4h / resolve 24h, high 24h / 72h, medium 72h / 168h. The first tick after `sla_*_due_at` passes records an `sla_breach` event and sends one `sla_breach` alert.
+- Value at stake = `VALUE_PER_LEAD_USD` ($34,166) per finding whose account is tier A, B or C; $0 otherwise (the Prioritization tab of the EDA).
 - Timeline events (`incident_events`): `detected`, `diagnosed`, `alert_sent`, `alert_failed`, `acknowledged`, `sla_breach`, `updated`, `resolved`.
 
 ## 4. The agent (LangGraph, LangChain, OpenAI, traced in LangSmith)
 
 Interface: `app/agent/interface.py`. Detection builds an `EvidenceBundle` (incident facts, sample items, the lookups already made, nearby changelog entries). The agent turns it into:
 
-1. **Diagnosis**: `reason`, `root_cause`, `probable_solution`, `confidence`. It may run extra read-only lookups (a fixed toolset over `team`, `territory_changes`, `marketing_ops_changelog`, `notifications_log`, `form_submissions`); it never writes and never sees data after `as_of`.
-2. **Alert message** for Slack (blocks) and email (text and HTML): issue, reason, root cause, probable solution, the SLA, affected count and value.
+1. Diagnosis: `reason`, `root_cause`, `probable_solution`, `confidence`. It may run extra read-only lookups (a fixed toolset over `team`, `territory_changes`, `marketing_ops_changelog`, `notifications_log`, `form_submissions`); it never writes and never sees data after `as_of`.
+2. Alert message for Slack (blocks) and email (text and HTML): issue, reason, root cause, probable solution, the SLA, affected count and value.
 
 Rules of the road:
 
 - Every LLM call is traced to LangSmith with tags `incident_id`, `cause_id`, `env`, project `funnel-doctor-<env>`.
 - Diagnoses are cached in `diagnoses` by `context_hash`; same evidence, no new call. `AGENT_MODE=cache_only` makes the demo run offline. `AGENT_MODE=stub` uses canned text (tests, no key).
 - Any LLM failure or timeout falls back to the template diagnosis (`source='template'`). The pipeline never blocks on the model.
-- The SLA, severity and value are computed by code, never by the model.
+- Code computes the SLA, the severity and the value. The model never does.
 - Persistence lives in `app/agent/service.py`, called by the engine.
 
 ## 5. Delivery
 
-- **Alerts** (`app/delivery/`): Slack via bot token (`chat.postMessage`, follow-ups threaded under the first message with `thread_ts`) and email via Resend. Every attempt, including failures, is a row in `alert_deliveries`. If Slack fails, the email still goes out and the failure is recorded.
-- **System health** is separate: a **watchdog** (scheduled GitHub Actions workflow, outside Vercel) calls `POST /api/health/deep` every 5 minutes. That endpoint checks the database, Slack `auth.test`, OpenAI and LangSmith reachability, and writes a `heartbeats` row. If the call fails, times out or reports `ok:false`, the workflow emails the owner through Resend directly. It does not depend on the app or on Slack. The System page shows the recent heartbeats.
+- Alerts (`app/delivery/`): Slack via bot token (`chat.postMessage`, follow-ups threaded under the first message with `thread_ts`) and email via Resend. Every attempt, including failures, is a row in `alert_deliveries`. If Slack fails, the email still goes out and the failure is recorded.
+- System health is separate: a watchdog (scheduled GitHub Actions workflow, outside Vercel) calls `POST /api/health/deep` every 5 minutes. That endpoint checks the database, Slack `auth.test`, OpenAI and LangSmith reachability, and writes a `heartbeats` row. If the call fails, times out or reports `ok:false`, the workflow emails the owner through Resend directly. It does not depend on the app or on Slack. The System page shows the recent heartbeats.
 - `DELIVERY_MODE=dry_run` (default) records `dry_run` rows and sends nothing.
 
 ## 6. Weekly report and its verification
@@ -94,7 +94,7 @@ Rules of the road:
 | `corrected` | recomputed + submissions on v2 forms that never became an MQL (cause 1a, by submission week) | recomputed + MQLs with seller activity on their own contact in the window but no status change (cause 5, by MQL week) |
 
 - A week is `window_open` while any of its MQLs is still inside its response window at `as_of`; its worked count can still rise.
-- **Verification** (`/api/weekly/verify`): reported vs recomputed per week and metric, with the difference. The business-day rule reproduces the report in 27 of 27 weeks, so any diff is a bug in one of the two sides. `/api/weekly/{week}/mqls?series=` returns the MQL rows behind a bar so a person can check it by hand, and `definitions` in the response carries the plain-language rule and the SQL for each series.
+- Verification (`/api/weekly/verify`): reported vs recomputed per week and metric, with the difference. The business-day rule reproduces the report in 27 of 27 weeks, so any diff is a bug in one of the two sides. `/api/weekly/{week}/mqls?series=` returns the MQL rows behind a bar so a person can check it by hand, and `definitions` in the response carries the plain-language rule and the SQL for each series.
 - Expected corrected numbers (from the EDA, used as test oracle): created 28 -> 38 and worked 3 -> 4 for the week of 2026-08-17.
 
 ## 7. API
@@ -145,8 +145,8 @@ Each file has one owner. Sessions touch only their own. Need a change elsewhere:
 1. Backfilled to 2026-09-30, the Incidents page shows 1a (two forms), 2b and 3a with the item counts of the oracle table.
 2. Stepping the time bar back to 2026-08-10 shows none of them; at 2026-08-19 shows 1a and 3a opened; at 2026-09-02 shows 2b.
 3. Clicking any input shows its six steps and, for a failure, the reason with the lookups behind it.
-4. A live `advance` over the week of 2026-08-17 posts the real alerts to Slack, threaded, and emails the fallback copy.
+4. A live `advance` over the week of 2026-08-17 posts the real alerts to Slack in a thread and emails the fallback copy.
 5. Every agent call appears in LangSmith with its incident id.
-6. The weekly chart shows reported, recomputed and corrected series; verification shows 0 diffs reported vs recomputed; any bar drills down to its MQLs.
+6. The weekly chart shows the reported, recomputed and corrected series; verification shows 0 diffs reported vs recomputed; any bar drills down to its MQLs.
 7. Breaking the system (a bad `DATABASE_URL` on dev) makes the watchdog email within 10 minutes.
 8. `dev` and `prod` run on separate databases and the panel can open the `prod` URL without logging in.
