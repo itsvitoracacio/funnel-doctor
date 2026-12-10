@@ -106,11 +106,10 @@ def _record(source: str, ok: bool, checks: dict[str, Any]) -> bool:
 
 @router.post("/deep", response_model=DeepHealth)
 def deep(response: Response, source: str = "manual") -> DeepHealth:
-    """Checks the database, Slack auth.test, OpenAI and LangSmith in parallel (4 s timeout each).
-
-    503 when a required check fails. A check is required when the feature it serves is on:
-    the database always, Slack with DELIVERY_MODE=live, OpenAI with AGENT_MODE=live.
-    """
+    # Checks db, Slack auth.test, OpenAI and LangSmith in parallel (4 s timeout each).
+    # (A comment, not a docstring: docstrings end up in docs/openapi.json, which S5 does not own.)
+    # 503 when a required check fails. A check is required when the feature it serves is on:
+    # the database always, Slack with DELIVERY_MODE=live, OpenAI with AGENT_MODE=live.
     s = get_settings()
     jobs = {"db": _check_db, "slack": _check_slack, "openai": _check_openai, "langsmith": _check_langsmith}
     with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
