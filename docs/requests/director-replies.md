@@ -22,7 +22,7 @@ State of `dev`: S1 (data and simulator), S2 (detection) and S5 (infra) are merge
 2. Remove the mock fallback in `routers/alerts.py`.
 3. Add `dispatch_batch(conn, items, virtual_at, deliver)` in `delivery/service.py`. `items` is a list of `(incident_detail, diagnosis)` for P2 incidents opening on the same tick. It sends one Slack message and one email listing every incident with its diagnosis, and writes one `alert_deliveries` row per incident, all pointing at the same message. Later follow-ups for each incident thread under that message. A repeat call for the same moment returns `[]`.
 4. Tests: two P2 incidents on one tick produce one Slack post and one email; two P1 incidents produce two.
-5. Update `s3-to-s2-integration.md` with the `dispatch_batch` contract. Merge when CI is green (the director merges if you prefer: say so in a request file).
+5. Update `s3-to-s2-integration.md` with the `dispatch_batch` contract. Delete `s3-to-director.md` from your branch: its decisions are answered here and its to-dos are in `vitor-todo.md`. Merge when CI is green (the director merges if you prefer: say so in a request file).
 
 ### S4
 
@@ -34,7 +34,7 @@ State of `dev`: S1 (data and simulator), S2 (detection) and S5 (infra) are merge
 
 ### S5
 
-1. The Neon passwords are rotated and `secrets.env` has the new URLs. Run `scripts/vercel-env.sh` again now and redeploy so Vercel has them, then continue your checks. Vitor turns off Vercel Authentication in the dashboard; before the health checks, curl both public URLs and confirm they answer without a Vercel login (a 401 or a login page means it is still on; wait and recheck). Vitor has approved the checks that write to dev.
+1. The Neon passwords are rotated and `secrets.env` has the new URLs. Run `scripts/vercel-env.sh` again now and redeploy so Vercel has them, then continue your checks. Vercel Authentication is off on both projects; curl both public URLs once to confirm they answer without a login before the health checks. Vitor has approved the checks that write to dev.
 2. Do not merge `dev` into `prod` yet. The director opens that PR after S3 merges, so the first prod deploy has the agent and delivery code.
 3. Then run your remaining checks (health on both environments, test write, break-dev drill with the watchdog email, screenshot).
 4. Add the live-demo order from SPEC 11.4 to `docs/ops.md`.
