@@ -102,3 +102,17 @@ curl -X POST "$DEV_API_URL/api/sim/advance" -H 'Content-Type: application/json' 
 ```
 
 Run the same call against prod when it should open with history in place. `POST /api/sim/reset` returns either database to `sim_start`.
+
+## Live demo order (SPEC 11.4)
+
+Run on dev unless the panel is shown prod. `$API` is the environment's API URL.
+
+1. Reset to a clean start: `POST $API/api/sim/reset`.
+2. Dry history up to the week before the incidents: `POST $API/api/sim/advance {"to": "2026-08-06T00:00:00Z", "deliver": false}`. Nothing is sent.
+3. Open the Incidents page and show it empty at that date. Check the System page: heartbeats are green and `DELIVERY_MODE` is `live`.
+4. Live advance over the week of 2026-08-17: `POST $API/api/sim/advance {"to": "2026-08-23T00:00:00Z", "deliver": true}`. Incidents 1a and 3a open, the diagnosis is made (5 to 8 s per call, template fallback after 10 s), the alerts post to Slack in a thread, and the email copy arrives.
+5. Optional, for 2b: `POST $API/api/sim/advance {"to": "2026-09-02T00:00:00Z", "deliver": true}`.
+6. Show the trace of each agent call in LangSmith (project `funnel-doctor-<env>`, filter by incident id).
+7. Step the time bar back to 2026-08-10: no incidents. Time travel reads, it never writes.
+
+To repeat the demo, go back to step 1. A reset empties the diagnosis cache, so the next run calls the model again.
