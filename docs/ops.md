@@ -1,0 +1,104 @@
+# Operations
+
+## Architecture
+
+```mermaid
+flowchart LR
+  GH[GitHub: feat/* -> dev -> prod] -->|push dev| VD[Vercel preview: web + api]
+  GH -->|push prod| VP[Vercel production: web + api]
+  VD --> ND[(Neon funnel-doctor-dev)]
+  VP --> NP[(Neon funnel-doctor-prod)]
+  VD & VP --> EXT[Slack, OpenAI, LangSmith, Resend]
+  WD[GitHub Actions watchdog, every 5 min] -->|POST /api/health/deep| VD
+  WD -->|POST /api/health/deep| VP
+  WD -.->|on failure, direct| RS[Resend email to owner]
+```
+
+The watchdog does not depend on the app, Slack or Vercel: it is a scheduled workflow that calls the API and, when the call fails, emails through the Resend API itself.
+
+## Environments
+
+| | dev | prod |
+|---|---|---|
+| Git branch | `dev` | `prod` |
+| Vercel API project | `funnel-doctor-api`, Preview, branch `dev` | `funnel-doctor-api`, Production |
+| Vercel web project | `funnel-doctor-web`, Preview, branch `dev` | `funnel-doctor-web`, Production |
+| API URL | `https://funnel-doctor-api-git-dev-vitors-projects-eb8f3cc9.vercel.app` | `https://funnel-doctor-api.vercel.app` |
+| Web URL | `https://funnel-doctor-web-git-dev-vitors-projects-eb8f3cc9.vercel.app` | `https://funnel-doctor-web.vercel.app` |
+| Database | Neon `funnel-doctor-dev` (+ `rc` oracle views) | Neon `funnel-doctor-prod` (no oracle views) |
+| `APP_ENV` | `dev` | `prod` |
+| LangSmith project | `funnel-doctor-dev` | `funnel-doctor-prod` |
+| `AGENT_MODE` / `DELIVERY_MODE` | `live` / `live` | `live` / `live` |
+
+Other preview branches (`feat/*`) get no `DATABASE_URL` and no keys: they build, answer `/api/health`, and fail `/api/health/deep` on purpose. They cannot reach either database.
+
+Variables are set by `scripts/vercel-env.sh` (reads `~/.config/funnel-doctor/secrets.env`, writes Production and Preview-branch-`dev` scopes). Re-run it after changing a secret, then redeploy.
+
+## Secrets map (names only)
+
+| Name | Where it lives | Used by |
+|---|---|---|
+| `NEON_DEV_URL`, `NEON_PROD_URL` | local secrets file | `scripts/db.sh`, `scripts/vercel-env.sh`; become `DATABASE_URL` per environment |
+| `DATABASE_URL`, `APP_ENV`, `AGENT_MODE`, `DELIVERY_MODE`, `WEB_ORIGINS` | Vercel api project | API |
+| `OPENAI_API_KEY`, `OPENAI_MODEL`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT`, `LANGSMITH_TRACING` | Vercel api project | agent, deep health |
+| `SLACK_BOT_TOKEN`, `SLACK_ALERT_CHANNEL`, `RESEND_API_KEY`, `ALERT_EMAIL_FROM`, `ALERT_EMAIL_TO` | Vercel api project | delivery, deep health |
+| `NEXT_PUBLIC_API_URL`, `APP_ENV` | Vercel web project | web (build time) |
+| `RESEND_API_KEY`, `ALERT_EMAIL_TO` | GitHub Actions secrets | watchdog email |
+| `VERCEL_AUTOMATION_BYPASS` | GitHub Actions secret | watchdog, only while previews are protected |
+| `DEV_API_URL`, `PROD_API_URL` | GitHub Actions variables (not secret) | watchdog targets |
+
+## Deep health and the watchdog
+
+`POST /api/health/deep?source=<who>` checks, in parallel with a 4 s timeout each:
+
+| Check | Required when |
+|---|---|
+| `db`: `SELECT count(*) FROM mql_events` | always |
+| `slack`: `auth.test` | `DELIVERY_MODE=live` |
+| `openai`: `GET /v1/models/<model>` | `AGENT_MODE=live` |
+| `langsmith`: `GET /api/v1/info` | never (reported only) |
+
+It writes a `heartbeats` row and returns 200, or 503 when a required check fails. `GET /api/health/heartbeats` lists the latest rows.
+
+`.github/workflows/watchdog.yml` runs every 5 minutes for `dev` and `prod`. A run fails and emails the owner when the call returns anything but 200 with `ok:true`, or does not answer in 25 s. Scheduled workflows run only from the default branch (`prod`), so the schedule starts after the first `dev` to `prod` merge; `workflow_dispatch` works from any branch that has the file.
+
+### Watchdog email: runbook
+
+Subject `[Funnel Doctor] <dev|prod> is DOWN`. The body names the reason and the failing checks.
+
+1. Open the run link in the email and read the `Deep health` step: HTTP code and body.
+2. Match the failing check:
+   - `db`: Neon is down or `DATABASE_URL` is wrong. Check the Neon console, then Vercel project settings, Environment Variables.
+   - `slack`: token revoked or workspace problem. Alerts fall back to email; fix the token, run `scripts/vercel-env.sh`, redeploy.
+   - `openai`: key invalid or quota used up. The agent falls back to template diagnoses, so alerts still go out.
+   - no response or HTTP 5xx with no body: the deployment itself is broken. Open Vercel, Deployments, read the runtime logs, then roll back.
+3. After the fix, run the watchdog by hand (Actions, watchdog, Run workflow) and confirm green.
+
+## Roll back
+
+- Fast: Vercel, project, Deployments, pick the last good production deployment, Promote to Production (or `bunx vercel rollback` from `api/` or `web/`). No git change needed.
+- Permanent: `git revert <sha>` on `dev`, PR into `dev`, PR `dev` into `prod`.
+- Database changes: migrations are idempotent and only add. To reset derived state: `scripts/db.sh reset-state <url>`.
+
+## Branches and CI
+
+- `dev` and `prod` are protected by convention (GitHub plan limits make this a rule, not a setting): never push to them directly. Flow is `feat/*` into `dev` by PR, then `dev` into `prod` by PR.
+- Every PR runs `.github/workflows/ci.yml` (ruff, pytest, contract check, lint, build). Merge only when green.
+- Vercel deploys `dev` as a preview with a stable branch URL and `prod` as production.
+
+## Function limits and cold start
+
+- Runtime: Python 3.12 on Vercel with fluid compute, region `iad1` (same region as Neon US East 1).
+- Timeout: no override in the repo; the project default applies. Deep health stays under 5 s by design (4 s per check).
+- Latency measured against the `feat/s5-infra` preview (db check failing early, so this is function overhead only): `/api/health` 0.27 to 0.28 s over three samples 20 s apart.
+
+## After a deploy: backfill the dev database
+
+Once the detection engine is merged and `dev` has deployed, fill dev with history without sending alerts:
+
+```bash
+curl -X POST "$DEV_API_URL/api/sim/advance" -H 'Content-Type: application/json' \
+  -d '{"to": "2026-10-01T00:00:00Z", "deliver": false}'
+```
+
+Run the same call against prod when it should open with history in place. `POST /api/sim/reset` returns either database to `sim_start`.
