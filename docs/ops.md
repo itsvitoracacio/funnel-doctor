@@ -28,7 +28,7 @@ The watchdog does not depend on the app, Slack or Vercel: it is a scheduled work
 | Database | Neon `funnel-doctor-dev` (+ `rc` oracle views) | Neon `funnel-doctor-prod` (no oracle views) |
 | `APP_ENV` | `dev` | `prod` |
 | LangSmith project | `funnel-doctor-dev` | `funnel-doctor-prod` |
-| `AGENT_MODE` / `DELIVERY_MODE` | `live` / `dry_run` | `live` / `live` |
+| `AGENT_MODE` / `DELIVERY_MODE` | `live` / `live` | `live` / `live` |
 
 Other preview branches (`feat/*`) get no `DATABASE_URL` and no keys: they build, answer `/api/health`, and fail `/api/health/deep` on purpose. They cannot reach either database.
 
@@ -40,8 +40,8 @@ Variables are set by `scripts/vercel-env.sh` (reads `~/.config/funnel-doctor/sec
 |---|---|---|
 | `NEON_DEV_URL`, `NEON_PROD_URL` | local secrets file | `scripts/db.sh`, `scripts/vercel-env.sh`; become `DATABASE_URL` per environment |
 | `DATABASE_URL`, `APP_ENV`, `AGENT_MODE`, `DELIVERY_MODE`, `WEB_ORIGINS` | Vercel api project | API |
-| `OPENAI_API_KEY`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT`, `LANGSMITH_TRACING` | Vercel api project | agent, deep health |
-| `SLACK_BOT_TOKEN`, `SLACK_ALERT_CHANNEL`, `RESEND_API_KEY`, `ALERT_EMAIL_TO` | Vercel api project | delivery, deep health |
+| `OPENAI_API_KEY`, `OPENAI_MODEL`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT`, `LANGSMITH_TRACING` | Vercel api project | agent, deep health |
+| `SLACK_BOT_TOKEN`, `SLACK_ALERT_CHANNEL`, `RESEND_API_KEY`, `ALERT_EMAIL_FROM`, `ALERT_EMAIL_TO` | Vercel api project | delivery, deep health |
 | `NEXT_PUBLIC_API_URL`, `APP_ENV` | Vercel web project | web (build time) |
 | `RESEND_API_KEY`, `ALERT_EMAIL_TO` | GitHub Actions secrets | watchdog email |
 | `VERCEL_AUTOMATION_BYPASS` | GitHub Actions secret | watchdog, only while previews are protected |
@@ -91,3 +91,14 @@ Subject `[Funnel Doctor] <dev|prod> is DOWN`. The body names the reason and the 
 - Runtime: Python 3.12 on Vercel with fluid compute, region `iad1` (same region as Neon US East 1).
 - Timeout: no override in the repo; the project default applies. Deep health stays under 5 s by design (4 s per check).
 - Latency measured against the `feat/s5-infra` preview (db check failing early, so this is function overhead only): `/api/health` 0.27 to 0.28 s over three samples 20 s apart.
+
+## After a deploy: backfill the dev database
+
+Once the detection engine is merged and `dev` has deployed, fill dev with history without sending alerts:
+
+```bash
+curl -X POST "$DEV_API_URL/api/sim/advance" -H 'Content-Type: application/json' \
+  -d '{"to": "2026-10-01T00:00:00Z", "deliver": false}'
+```
+
+Run the same call against prod when it should open with history in place. `POST /api/sim/reset` returns either database to `sim_start`.

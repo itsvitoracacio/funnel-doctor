@@ -31,7 +31,7 @@ put() {
 for env in prod dev; do
   U=$(echo "$env" | tr a-z A-Z)
   if [ "$env" = prod ]; then agent=live; delivery=live; web="$WEB_PROD"; api="$API_PROD"; db="$(sec NEON_PROD_URL)"
-  else agent=live; delivery=dry_run; web="$WEB_DEV"; api="$API_DEV"; db="$(sec NEON_DEV_URL)"; fi
+  else agent=live; delivery=live; web="$WEB_DEV"; api="$API_DEV"; db="$(sec NEON_DEV_URL)"; fi
   put api APP_ENV "$env" "$env"
   put api DATABASE_URL "$db" "$env"
   put api AGENT_MODE "$agent" "$env"
@@ -40,6 +40,8 @@ for env in prod dev; do
   put api LANGSMITH_TRACING true "$env"
   put api LANGSMITH_PROJECT "funnel-doctor-$env" "$env"
   put api LANGSMITH_API_KEY "$(sec LANGSMITH_API_KEY)" "$env"
+  put api OPENAI_MODEL "${OPENAI_MODEL:-gpt-4.1-mini}" "$env"
+  put api ALERT_EMAIL_FROM "${ALERT_EMAIL_FROM:-Funnel Doctor <onboarding@resend.dev>}" "$env"
   put api OPENAI_API_KEY "$(sec OPENAI_API_KEY)" "$env"
   put api SLACK_BOT_TOKEN "$(sec SLACK_BOT_TOKEN)" "$env"
   put api SLACK_ALERT_CHANNEL "$(sec SLACK_ALERT_CHANNEL)" "$env"
