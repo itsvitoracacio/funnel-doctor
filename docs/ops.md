@@ -116,3 +116,36 @@ Run on dev unless the panel is shown prod. `$API` is the environment's API URL.
 7. Step the time bar back to 2026-08-10: no incidents. Time travel reads, it never writes.
 
 To repeat the demo, go back to step 1. A reset empties the diagnosis cache, so the next run calls the model again.
+
+## Deployment limit (Vercel Hobby)
+
+Hobby caps deployments per day. On 2026-12-10 both projects hit it: new deploys fail with a "Deployment rate limited" status that says to retry in 24 hours, and a deploy rejected this way is not retried. The first rejection was at 16:51 UTC on 2026-12-10, so the earliest retry is about 16:51 UTC on 2026-12-11.
+
+### Fewer deployments
+
+Both Vercel projects have an ignored build step (Settings, Git, Ignored Build Step; set through the project API, so it needs no deploy):
+
+```bash
+if [ "$VERCEL_GIT_COMMIT_REF" != "dev" ] && [ "$VERCEL_GIT_COMMIT_REF" != "prod" ]; then exit 0; fi
+git diff --quiet HEAD^ HEAD . && exit 0
+exit 1
+```
+
+Exit 0 skips the build, exit 1 builds. Only `dev` and `prod` build, and only when a commit changed the project's own directory (`api/` or `web/`), so docs-only and other-project commits do not deploy. If `HEAD^` is missing the diff fails and the build runs. Redeploys from the dashboard or `vercel redeploy` are not affected by this setting. Each deploy also counts, so push once per finished piece of work.
+
+### Is the limit over?
+
+1. Look at the latest commit status of `dev`: `gh api repos/itsvitoracacio/funnel-doctor/commits/dev/statuses --jq '.[]|"\(.created_at) \(.context) \(.state) \(.description)"' | head`. "rate limited" means still blocked; "Deployment has completed" means deploys work.
+2. Or run `cd api && bunx vercel redeploy <latest-dev-deployment-url> --no-wait` and read the answer. This spends one deployment, so use it once.
+
+### Steps once it lifts
+
+1. The director merges PR #19 (`dev` into `prod`).
+2. Wait for both production builds, then check the build id on each environment: `curl -s $API/api/health` returns `version`, which must be the merge commit (prod) or the `dev` head (dev). `/api/health` on `dev` before the check still shows the old commit while it is blocked.
+3. Redeploy `dev` if its version is behind the `dev` head: a docs-only commit does not trigger a build.
+4. Run the checks again: deep health on both (`env` must differ, 200), the watchdog by hand from the Actions tab, and the prod web URL in a real browser.
+5. Backfills already in the databases work with any deployed version. A live demo starts with `POST /api/sim/reset` and the dry history to 2026-08-06 (section above), because dry-run rows count as already sent.
+
+## Backfilling a database from a laptop
+
+The deployed API is not needed to fill a database: run the merged `dev` code locally against the Neon URL, with `DELIVERY_MODE=dry_run` and `deliver=false`, and send one `advance` only. A second `advance` while the first runs deadlocks. A live-agent backfill takes about 20 minutes (stub agent: much faster), so run it in the background.
