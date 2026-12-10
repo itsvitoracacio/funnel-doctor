@@ -30,6 +30,7 @@ export default function Incidents() {
               )}
             </div>
             {d.length === 0 && <div className="py-3 text-muted-foreground">– no open incidents at this time</div>}
+            {d.length > 0 && (
             <table className="w-full min-w-[760px] text-left">
               <thead className="text-xs text-muted-foreground">
                 <tr>
@@ -65,6 +66,7 @@ export default function Incidents() {
                 ))}
               </tbody>
             </table>
+            )}
           </div>
           );
         }}
