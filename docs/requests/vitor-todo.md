@@ -4,11 +4,11 @@ In order. The director updates this file each round.
 
 ## Now
 
-- [x] Neon passwords rotated; Vercel Authentication off; Interceptor connected; first prod merge done; round 2 sessions done.
-- [ ] Vercel stopped deploying ("rate limited, retry in 24 hours", Hobby plan). Open vercel.com, project `funnel-doctor-api`, Deployments, and note when the limit lifts. If your deadline is before that, tell me: the options are Vercel Pro (paid, lifts the limit) or presenting on the current deployments plus local backfills.
-- [ ] Check your inbox for "[Funnel Doctor] dev is DOWN" and the Slack channel for 3 threads of 3 messages and 9 emails from S3's live run. Tell me what arrived.
-- [ ] Send S5 and S4 "Read your section of `docs/requests/director-replies.md` (round 3b) and do it."
-- [ ] PR #19 (`dev` to `prod`) waits for the deploy limit. Do not merge it before it lifts.
+- [x] Neon passwords rotated; Vercel Authentication off; Interceptor connected; first prod merge done.
+- [ ] Send S4 and S5 "Read your section of `docs/requests/director-replies.md` (round 4) and do it." S1, S2 and S3 close.
+- [ ] Check Slack (3 threads of 3 messages) and your inbox (9 alert emails and the "dev is DOWN" watchdog email) from the earlier live runs. Tell me what arrived.
+- [ ] When S4's acceptance report passes, tell me "approved". Only then create the Render and Netlify accounts (steps will be in S5's runbook). Vercel's limit may lift first; check `funnel-doctor-api` Deployments around 16:51 UTC on 2026-12-11.
+- [ ] PR #19 (`dev` to `prod`) stays unmerged until a host is ready.
 
 ## Before the demo
 
