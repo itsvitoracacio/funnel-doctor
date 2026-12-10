@@ -6,6 +6,7 @@ from datetime import datetime
 import psycopg
 from psycopg.types.json import Jsonb
 
+from app.agent.compose import compose_batch
 from app.agent.interface import AlertKind, AlertMessage, get_alert_writer
 from app.agent.stub import StubAlertWriter
 from app.config import get_settings
@@ -59,6 +60,33 @@ def _already_done(
     )
 
 
+def _send(notifier: Notifier, message: AlertMessage, kind: str, virtual_at: datetime, thread_ref: str | None):
+    try:
+        return notifier.send(
+            message, incident_id=None, kind=kind, virtual_at=virtual_at, thread_ref=thread_ref
+        )
+    except Exception as e:  # a notifier must not stop the others
+        return DeliveryResult(notifier.channel, "(unknown)", "failed", error=f"{type(e).__name__}: {e}")
+
+
+def _record(conn, incident_id: str, kind: str, result: DeliveryResult, virtual_at, payload: dict) -> dict:
+    return conn.execute(
+        "INSERT INTO alert_deliveries (incident_id, kind, channel, target, virtual_at, status, error, payload, "
+        f"external_ref) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING {_COLS}",
+        (
+            incident_id,
+            kind,
+            result.channel,
+            result.target,
+            virtual_at,
+            result.status,
+            result.error,
+            Jsonb(payload),
+            result.external_ref,
+        ),
+    ).fetchone()
+
+
 def dispatch(
     conn: psycopg.Connection,
     incident: IncidentDetail,
@@ -93,21 +121,7 @@ def dispatch(
             )
         except Exception as e:  # a notifier must not stop the others
             result = DeliveryResult(notifier.channel, "(unknown)", "failed", error=f"{type(e).__name__}: {e}")
-        row = conn.execute(
-            "INSERT INTO alert_deliveries (incident_id, kind, channel, target, virtual_at, status, error, payload, "
-            f"external_ref) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING {_COLS}",
-            (
-                incident.incident_id,
-                kind,
-                result.channel,
-                result.target,
-                virtual_at,
-                result.status,
-                result.error,
-                Jsonb(payload),
-                result.external_ref,
-            ),
-        ).fetchone()
+        row = _record(conn, incident.incident_id, kind, result, virtual_at, payload)
         if result.channel == "slack" and result.status == "sent" and thread_ref is None:
             thread_ref = result.external_ref  # later notifiers in this call and later calls thread under it
         out.append(AlertDelivery(**row))
@@ -120,3 +134,50 @@ def deliveries_for(conn: psycopg.Connection, incident_id: str, as_of: datetime) 
         (incident_id, as_of),
     ).fetchall()
     return [AlertDelivery(**r) for r in rows]
+
+
+def dispatch_batch(
+    conn: psycopg.Connection,
+    items: list[tuple[IncidentDetail, Diagnosis]],
+    virtual_at: datetime,
+    deliver: bool = True,
+) -> list[AlertDelivery]:
+    """One grouped `opened` alert for the incidents in `items` (P2 incidents opened on the same tick).
+
+    Sends one Slack message and one email listing every incident, and writes one `alert_deliveries` row per
+    incident and channel, all sharing the same message reference. Later follow-ups for each incident thread under
+    that message. An incident already delivered for this moment on a channel is left out of that channel's
+    message; a repeat call for the same moment returns []. A single item is sent with `dispatch`.
+    """
+    if not items:
+        return []
+    if len(items) == 1:
+        inc, d = items[0]
+        return dispatch(conn, inc, d, "opened", virtual_at, deliver=deliver)
+    dry = not deliver or get_settings().delivery_mode == "dry_run"
+    out: list[AlertDelivery] = []
+    for notifier in _notifiers(deliver):
+        pending = [
+            (i, d)
+            for i, d in items
+            if not _already_done(conn, i.incident_id, "opened", virtual_at, notifier.channel, dry)
+        ]
+        if not pending:
+            continue
+        try:
+            message = compose_batch(pending)
+        except Exception:
+            log.exception("batch layout failed; sending one alert per incident")
+            for i, d in pending:
+                out += dispatch(conn, i, d, "opened", virtual_at, deliver=deliver)
+            return out
+        result = _send(notifier, message, "opened", virtual_at, None)
+        payload = {
+            "subject": message.subject,
+            "slack_text": message.slack_text,
+            "email_text": message.email_text,
+            "batch": [i.incident_id for i, _ in pending],
+        }
+        for i, _ in pending:
+            out.append(AlertDelivery(**_record(conn, i.incident_id, "opened", result, virtual_at, payload)))
+    return out

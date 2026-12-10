@@ -13,6 +13,9 @@ _HEADLINE: dict[str, str] = {
 }
 
 
+_SLACK_MAX_INCIDENTS = 20  # Slack allows 50 blocks per message; each incident takes one
+
+
 def _slack(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
@@ -110,4 +113,63 @@ def compose_alert(incident: IncidentDetail, diagnosis: Diagnosis, kind: AlertKin
         slack_blocks=blocks,
         email_text=email_text,
         email_html=email_html,
+    )
+
+
+def compose_batch(items: list[tuple[IncidentDetail, Diagnosis]]) -> AlertMessage:
+    """One grouped alert for several incidents opened on the same tick (P2 incidents)."""
+    n = len(items)
+    subject = f"[MEDIUM] {n} incidents opened"
+    shown = items[:_SLACK_MAX_INCIDENTS]
+    blocks: list[dict] = [{"type": "header", "text": {"type": "plain_text", "text": subject}}]
+    text_parts = [subject]
+    html_parts = [f"<h2 style='margin:0 0 12px'>{escape(subject)}</h2>"]
+    for inc, d in items:
+        sla = _sla_line(inc, "opened")
+        affected = f"{inc.affected_count} items, about {_usd(inc.value_at_stake_usd)} at stake"
+        text_parts += [
+            "",
+            f"{inc.title} [{inc.severity}] ({inc.incident_id})",
+            f"  Reason: {d.reason}",
+            f"  Root cause: {d.root_cause}",
+            f"  Probable solution: {d.probable_solution}",
+            f"  Affected: {affected}",
+            f"  SLA: {sla}",
+        ]
+        html_parts.append(
+            f"<p><b>{escape(inc.title)}</b> <span style='color:#555'>[{escape(inc.severity)}] "
+            f"{escape(inc.incident_id)}</span><br>{escape(d.reason)}<br><i>Root cause:</i> {escape(d.root_cause)}<br>"
+            f"<i>Fix:</i> {escape(d.probable_solution)}<br><span style='color:#555'>{escape(affected)}; "
+            f"{escape(sla)}</span></p>"
+        )
+    for inc, d in shown:
+        blocks.append(
+            {
+                "type": "section",
+                "text": {
+                    "type": "mrkdwn",
+                    "text": (
+                        f"*{_slack(inc.title)}* ({inc.severity}, `{inc.incident_id}`)\n{_slack(d.reason)}\n"
+                        f"_Root cause:_ {_slack(d.root_cause)}\n_Fix:_ {_slack(d.probable_solution)}\n"
+                        f"{inc.affected_count} items, about {_usd(inc.value_at_stake_usd)}; "
+                        f"{_slack(_sla_line(inc, 'opened'))}"
+                    ),
+                },
+            }
+        )
+    if n > len(shown):
+        blocks.append(
+            {
+                "type": "context",
+                "elements": [{"type": "mrkdwn", "text": f"and {n - len(shown)} more in the email"}],
+            }
+        )
+    return AlertMessage(
+        subject=subject,
+        slack_text=f"{subject}: " + "; ".join(i.title for i, _ in items)[:300],
+        slack_blocks=blocks,
+        email_text="\n".join(text_parts),
+        email_html='<div style="font-family:ui-monospace,Menlo,monospace;font-size:14px;max-width:640px">'
+        + "".join(html_parts)
+        + "</div>",
     )

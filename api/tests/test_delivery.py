@@ -112,3 +112,92 @@ def test_missing_keys_fail_cleanly(incident, diagnosis, settings):
     out = service.dispatch(FakeConn(), incident, diagnosis, "opened", T0)
     assert [d.status for d in out] == ["failed", "failed"]
     assert "SLACK_BOT_TOKEN" in out[0].error
+
+
+def second_incident(incident):
+    return incident.model_copy(
+        update={"incident_id": "INC-generic-2", "title": "Another failure", "severity": "medium"}
+    )
+
+
+def test_two_p2_incidents_on_one_tick_are_one_slack_post_and_one_email(
+    monkeypatch, settings, incident, diagnosis
+):
+    slack, email, seen = transports(slack_ok("1700.500"), email_ok)
+    go_live(monkeypatch, settings, [slack, email])
+    conn = FakeConn()
+    a, b = incident, second_incident(incident)
+    out = service.dispatch_batch(conn, [(a, diagnosis), (b, diagnosis)], T0)
+    assert len(seen["slack"]) == 1 and len(seen["email"]) == 1
+    assert [(d.incident_id, d.channel, d.status) for d in out] == [
+        (a.incident_id, "slack", "sent"),
+        (b.incident_id, "slack", "sent"),
+        (a.incident_id, "email", "sent"),
+        (b.incident_id, "email", "sent"),
+    ]
+    assert {r["external_ref"] for r in conn.deliveries if r["channel"] == "slack"} == {"1700.500"}
+    text = str(seen["slack"][0]["blocks"])
+    assert a.title in text and b.title in text
+    assert a.title in seen["email"][0]["text"] and b.title in seen["email"][0]["text"]
+
+
+def test_batch_followups_thread_under_the_batch_message(monkeypatch, settings, incident, diagnosis):
+    slack, email, seen = transports(slack_ok("1700.500"), email_ok)
+    go_live(monkeypatch, settings, [slack, email])
+    conn = FakeConn()
+    a, b = incident, second_incident(incident)
+    service.dispatch_batch(conn, [(a, diagnosis), (b, diagnosis)], T0)
+    service.dispatch(conn, b, diagnosis, "sla_breach", T0.replace(day=21))
+    assert seen["slack"][1]["thread_ts"] == "1700.500"
+
+
+def test_batch_repeat_for_the_same_moment_returns_nothing(monkeypatch, settings, incident, diagnosis):
+    slack, email, seen = transports(slack_ok("1.1"), email_ok)
+    go_live(monkeypatch, settings, [slack, email])
+    conn = FakeConn()
+    items = [(incident, diagnosis), (second_incident(incident), diagnosis)]
+    service.dispatch_batch(conn, items, T0)
+    assert service.dispatch_batch(conn, items, T0) == []
+    assert len(seen["slack"]) == 1 and len(conn.deliveries) == 4
+
+
+def test_batch_slack_failure_still_emails_and_records_each_incident(
+    monkeypatch, settings, incident, diagnosis
+):
+    slack, email, seen = transports(
+        lambda r: httpx.Response(200, json={"ok": False, "error": "channel_not_found"}), email_ok
+    )
+    go_live(monkeypatch, settings, [slack, email])
+    conn = FakeConn()
+    out = service.dispatch_batch(conn, [(incident, diagnosis), (second_incident(incident), diagnosis)], T0)
+    assert [(d.channel, d.status) for d in out] == [("slack", "failed")] * 2 + [("email", "sent")] * 2
+    assert len(seen["email"]) == 1
+
+
+def test_batch_deliver_false_is_dry_run(monkeypatch, settings, incident, diagnosis):
+    slack, email, seen = transports(slack_ok("1.1"), email_ok)
+    go_live(monkeypatch, settings, [slack, email])
+    out = service.dispatch_batch(
+        FakeConn(), [(incident, diagnosis), (second_incident(incident), diagnosis)], T0, deliver=False
+    )
+    assert {d.status for d in out} == {"dry_run"} and len(out) == 4
+    assert seen == {"slack": [], "email": []}
+
+
+def test_two_p1_incidents_are_two_posts_and_two_emails(monkeypatch, settings, incident, diagnosis):
+    slack, email, seen = transports(slack_ok("1.1"), email_ok)
+    go_live(monkeypatch, settings, [slack, email])
+    conn = FakeConn()
+    service.dispatch(conn, incident, diagnosis, "opened", T0)
+    service.dispatch(conn, second_incident(incident), diagnosis, "opened", T0)
+    assert len(seen["slack"]) == 2 and len(seen["email"]) == 2
+
+
+def test_batch_of_one_and_empty(monkeypatch, settings, incident, diagnosis):
+    slack, email, seen = transports(slack_ok("1.1"), email_ok)
+    go_live(monkeypatch, settings, [slack, email])
+    assert service.dispatch_batch(FakeConn(), [], T0) == []
+    out = service.dispatch_batch(FakeConn(), [(incident, diagnosis)], T0)
+    assert len(out) == 2 and seen["email"][0]["subject"].startswith(
+        "[CRITICAL]"
+    )  # the single-incident layout
