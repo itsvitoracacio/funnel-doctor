@@ -123,6 +123,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/events/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Activity
+         * @description Daily counts of inputs by verdict, plus incidents opened and alerts dispatched, for the Monitor chart.
+         */
+        get: operations["activity_api_events_activity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events/{item_id}": {
         parameters: {
             query?: never;
@@ -280,6 +300,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActivitySeries */
+        ActivitySeries: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /**
+             * Days
+             * @description every day from sim_start to sim_end; days after as_of are all zero. Verdicts are as of as_of.
+             */
+            days: components["schemas"]["DailyActivity"][];
+        };
         /** AdvanceRequest */
         AdvanceRequest: {
             /**
@@ -338,6 +371,31 @@ export interface components {
             status: "sent" | "failed" | "dry_run";
             /** Error */
             error?: string | null;
+        };
+        /** DailyActivity */
+        DailyActivity: {
+            /**
+             * Day
+             * Format: date
+             * @description UTC calendar day (virtual time) of the input's timestamp
+             */
+            day: string;
+            /** Healthy */
+            healthy: number;
+            /** In Progress */
+            in_progress: number;
+            /** Failed */
+            failed: number;
+            /**
+             * Incidents Opened
+             * @description incidents whose opened_at falls on this day
+             */
+            incidents_opened: number;
+            /**
+             * Alerts Sent
+             * @description distinct (incident, kind) alerts dispatched on this day, dry runs included
+             */
+            alerts_sent: number;
         };
         /** DeepHealth */
         DeepHealth: {
@@ -1049,6 +1107,7 @@ export interface operations {
                 step?: ("capture" | "mql_created" | "routed" | "notified" | "sales_activity" | "status_updated") | null;
                 cause_id?: string | null;
                 q?: string | null;
+                day?: string | null;
                 offset?: number;
                 limit?: number;
             };
@@ -1065,6 +1124,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventsPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    activity_api_events_activity_get: {
+        parameters: {
+            query?: {
+                as_of?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivitySeries"];
                 };
             };
             /** @description Validation Error */

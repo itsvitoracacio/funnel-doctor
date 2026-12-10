@@ -71,3 +71,19 @@ def test_stub_agent():
     d = mock.incident_detail("INC-3a-mql-emea", datetime(2026, 9, 30, tzinfo=UTC))
     assert get_alert_writer().compose(d, d.diagnosis, "opened").subject.startswith("[CRITICAL]")
     assert get_diagnoser() is not None
+
+
+def test_activity_series():
+    body = client.get("/api/events/activity?as_of=2026-08-10T23:59:59Z").json()
+    days = {d["day"]: d for d in body["days"]}
+    assert len(days) == 183
+    assert sum(d["healthy"] + d["in_progress"] + d["failed"] for d in days.values()) > 0
+    assert (
+        days["2026-09-15"]["healthy"] + days["2026-09-15"]["failed"] + days["2026-09-15"]["in_progress"] == 0
+    )
+    assert days["2026-08-07"]["incidents_opened"] == 1
+
+
+def test_events_day_filter():
+    rows = client.get("/api/events?as_of=2026-09-30T23:59:59Z&day=2026-08-07&limit=200").json()["items"]
+    assert rows and all(r["timestamp"].startswith("2026-08-07") for r in rows)

@@ -69,6 +69,24 @@ class EventsPage(BaseModel):
     limit: int
 
 
+class DailyActivity(BaseModel):
+    day: date = Field(description="UTC calendar day (virtual time) of the input's timestamp")
+    healthy: int
+    in_progress: int
+    failed: int
+    incidents_opened: int = Field(description="incidents whose opened_at falls on this day")
+    alerts_sent: int = Field(
+        description="distinct (incident, kind) alerts dispatched on this day, dry runs included"
+    )
+
+
+class ActivitySeries(BaseModel):
+    as_of: datetime
+    days: list[DailyActivity] = Field(
+        description="every day from sim_start to sim_end; days after as_of are all zero. Verdicts are as of as_of."
+    )
+
+
 class StepResult(BaseModel):
     step: Step
     label: str

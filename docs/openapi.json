@@ -302,6 +302,23 @@
             }
           },
           {
+            "name": "day",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Day"
+            }
+          },
+          {
             "name": "offset",
             "in": "query",
             "required": false,
@@ -332,6 +349,57 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/EventsPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events/activity": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Activity",
+        "description": "Daily counts of inputs by verdict, plus incidents opened and alerts dispatched, for the Monitor chart.",
+        "operationId": "activity_api_events_activity_get",
+        "parameters": [
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivitySeries"
                 }
               }
             }
@@ -931,6 +999,29 @@
   },
   "components": {
     "schemas": {
+      "ActivitySeries": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DailyActivity"
+            },
+            "type": "array",
+            "title": "Days",
+            "description": "every day from sim_start to sim_end; days after as_of are all zero. Verdicts are as of as_of."
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "days"
+        ],
+        "title": "ActivitySeries"
+      },
       "AdvanceRequest": {
         "properties": {
           "to": {
@@ -1071,6 +1162,48 @@
           "status"
         ],
         "title": "AlertDelivery"
+      },
+      "DailyActivity": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day",
+            "description": "UTC calendar day (virtual time) of the input's timestamp"
+          },
+          "healthy": {
+            "type": "integer",
+            "title": "Healthy"
+          },
+          "in_progress": {
+            "type": "integer",
+            "title": "In Progress"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "incidents_opened": {
+            "type": "integer",
+            "title": "Incidents Opened",
+            "description": "incidents whose opened_at falls on this day"
+          },
+          "alerts_sent": {
+            "type": "integer",
+            "title": "Alerts Sent",
+            "description": "distinct (incident, kind) alerts dispatched on this day, dry runs included"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "healthy",
+          "in_progress",
+          "failed",
+          "incidents_opened",
+          "alerts_sent"
+        ],
+        "title": "DailyActivity"
       },
       "DeepHealth": {
         "properties": {
