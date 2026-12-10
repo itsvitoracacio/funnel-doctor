@@ -4,11 +4,10 @@ In order. The director updates this file each round.
 
 ## Now
 
-- [x] Neon passwords rotated; Vercel Authentication off; Interceptor connected; first prod merge done.
-- [ ] Send S4 "Read your section of `docs/requests/director-replies.md` (round 4, including the answers to your report) and do it." S5 is done until the report passes. S1, S2 and S3 close.
-- [ ] Check Slack (3 threads of 3 messages) and your inbox (9 alert emails and the "dev is DOWN" watchdog email) from the earlier live runs. Tell me what arrived.
-- [ ] When S4's acceptance report passes, tell me "approved". Only then create the Render and Netlify accounts (steps will be in S5's runbook). Vercel's limit may lift first; check `funnel-doctor-api` Deployments around 16:51 UTC on 2026-12-11.
-- [ ] PR #19 (`dev` to `prod`) stays unmerged until a host is ready.
+- [x] Acceptance passed; local run works (see the commands at the top of the round 5 section in `director-replies.md`).
+- [ ] Send S4: "Read your section of `docs/requests/director-replies.md` (round 5) and do it."
+- [ ] Review the app locally and send me what you want changed. Deployment (Render and Netlify, or Vercel after its limit lifts around 16:51 UTC on 2026-12-11) waits for your approval.
+- [ ] PR #19 (`dev` to `prod`) stays unmerged until you approve a host.
 
 ## Before the demo
 
