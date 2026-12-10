@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why MQLs went unworked, before and after the drop</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-1: #ffffff; --text-primary: #191919; --text-secondary: #666666; --rule: #e3e3e3;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2;
+  --g1: #d2d2d2; --g2: #9c9c9c;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-1: #191919; --text-primary: #efefef; --text-secondary: #9c9c9c; --rule: #333333;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef;
+    --g1: #4a4a4a; --g2: #6f6f6f;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --surface-1: #191919; --text-primary: #efefef; --text-secondary: #9c9c9c; --rule: #333333;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef;
+  --g1: #4a4a4a; --g2: #6f6f6f;
+}
+body { margin: 0; background: #f4f4f4; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+@media (prefers-color-scheme: dark) { body { background: #0e0e0e; } }
+.viz-root { max-width: 1040px; margin: 24px auto; padding: 28px 32px 24px; background: var(--surface-1); color: var(--text-primary); border-radius: 8px; position: relative; }
+h1 { font-size: 20px; line-height: 1.3; margin: 0 0 6px; font-weight: 650; }
+.sub { color: var(--text-secondary); font-size: 14px; line-height: 1.5; margin: 0 0 18px; max-width: 880px; }
+svg { display: block; width: 100%; height: auto; }
+svg text { font-family: inherit; }
+.blk { stroke: none; }
+.blk:hover, .blk:focus { opacity: .85; outline: none; }
+.lbl { font-size: 12px; font-weight: 600; pointer-events: none; }
+.cap-t { font-size: 14px; font-weight: 650; fill: var(--text-primary); }
+.cap-s { font-size: 12px; fill: var(--text-secondary); }
+.leg-t { font-size: 13px; fill: var(--text-primary); }
+.leg-s { font-size: 11.5px; fill: var(--text-secondary); }
+#tip { position: absolute; pointer-events: none; opacity: 0; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; font-size: 12.5px; line-height: 1.45; box-shadow: 0 2px 8px rgba(0,0,0,.18); max-width: 280px; z-index: 5; }
+#tip b { font-weight: 650; }
+details { margin-top: 14px; font-size: 13px; }
+summary { cursor: pointer; color: var(--text-secondary); }
+table { border-collapse: collapse; margin-top: 8px; width: 100%; font-size: 13px; }
+th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--rule); }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--text-secondary); font-weight: 600; }
+.note { color: var(--text-secondary); font-size: 12px; line-height: 1.5; margin: 12px 0 0; max-width: 900px; }
+</style>
+</head>
+<body>
+<div class="viz-root" id="root">
+  <h1>Why MQLs went unworked, before and after the drop</h1>
+  <p class="sub">Each bar is every unworked MQL in its period (100%). Colored blocks are the unworked MQLs tied to a failure in the MQL path, counted as the excess over what healthy MQLs show in the same period. Grey blocks are unworked MQLs with no failure found.</p>
+  <svg id="chart" viewBox="0 0 980 640" role="img" aria-label="Two 100% stacked bars of unworked MQLs by cause, pre-drop and post-drop. Full numbers are in the table below the chart."></svg>
+  <details>
+    <summary>Table view</summary>
+    <table id="tbl"></table>
+  </details>
+  <p class="note">Counts are rounded to whole MQLs in the blocks; the table has one decimal. Excess = unworked MQLs in the cause minus the unworked MQLs expected at the control rate (MQLs with no failure, same priority and period). Colored blocks are associated with a failure, not proven causes. Source: <code>eda/attribution.sql</code>, <code>eda/chart_data.sql</code>.</p>
+  <div id="tip" role="tooltip"></div>
+</div>
+<script>
+const DATA = [{"period" : "pre-drop", "seg" : "1", "unworked" : 42.3}, {"period" : "pre-drop", "seg" : "2", "unworked" : 49.5}, {"period" : "post-drop", "seg" : "3", "unworked" : 18.6}, {"period" : "pre-drop", "seg" : "9", "unworked" : 31.6}, {"period" : "pre-drop", "seg" : "7", "unworked" : 31.4}, {"period" : "post-drop", "seg" : "2", "unworked" : 20.0}, {"period" : "pre-drop", "seg" : "8", "unworked" : 21.4}, {"period" : "post-drop", "seg" : "8", "unworked" : 23.6}, {"period" : "post-drop", "seg" : "7", "unworked" : 9.1}, {"period" : "post-drop", "seg" : "9", "unworked" : 6.6}, {"period" : "post-drop", "seg" : "5", "unworked" : 39.5}, {"period" : "post-drop", "seg" : "baseline_in_failure", "unworked" : 64.6}, {"period" : "pre-drop", "seg" : "baseline_in_failure", "unworked" : 142.9}, {"period" : "post-drop", "seg" : "no_failure", "unworked" : 17.0}, {"period" : "pre-drop", "seg" : "no_failure", "unworked" : 242.0}];
+const META = {
+  'pre-drop':  { title: 'Before the drop', sub: 'MQL weeks 2026-03-30 to 08-10', mqls: 875, x: 561 },
+  'post-drop': { title: 'After the drop',  sub: 'MQL weeks 2026-08-17 to 09-28', mqls: 232, x: 199 }
+};
+const SEGS = [
+  { id: '1', name: 'List import', note: 'Summit badge scan, 2026-05-19; no alert sent', color: 'var(--s1)', ink: '#fff' },
+  { id: '2', name: 'No real owner', note: 'Routed to the queue, or the contact has no account', color: 'var(--s2)', ink: '#191919' },
+  { id: '3', name: 'Owner left', note: 'Sent to an AD who left on 2026-09-01 (territory table not updated)', color: 'var(--s3)', ink: '#191919' },
+  { id: '5', name: 'Alert not delivered', note: 'EMEA Slack channel archived on 2026-08-18', color: 'var(--s4)', ink: '#191919' },
+  { id: '7', name: 'Customer account', note: 'Account is a current customer', color: 'var(--s5)', ink: '#191919' },
+  { id: '8', name: 'Newsletter after 2026-06-30', note: 'Newsletter MQLs stopped being worked; cause not in the data', color: 'var(--s6)', ink: '#fff' },
+  { id: '9', name: 'Work logged, status not updated', note: 'Seller activity in the window, status still MQL', color: 'var(--s7)', ink: '#fff' },
+  { id: 'baseline_in_failure', name: 'Would have been unworked anyway', note: 'Inside the causes above, at the rate healthy MQLs go unworked', color: 'var(--g1)', ink: '#191919' },
+  { id: 'no_failure', name: 'Unworked, no failure found', note: 'Correctly routed, alerted, no logged activity; the data gives no reason', color: 'var(--g2)', ink: '#191919' }
+];
+const get = (p, id) => { const r = DATA.find(d => d.period === p && d.seg === id); return r ? +r.unworked : 0; };
+const svg = document.getElementById('chart'), NS = 'http://www.w3.org/2000/svg';
+const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+const tip = document.getElementById('tip'), root = document.getElementById('root');
+const BAR = { 'pre-drop': 40, 'post-drop': 380 }, BW = 230, TOP = 44, H = 520, GAP = 2;
+const geo = {};
+['pre-drop', 'post-drop'].forEach(p => {
+  const X = META[p].x; let y = TOP; geo[p] = {};
+  SEGS.forEach(s => { const v = get(p, s.id); const h = v / X * H; if (v > 0) { geo[p][s.id] = { y, h, v }; } y += h; });
+});
+// connectors first so blocks sit on top
+SEGS.forEach(s => {
+  const a = geo['pre-drop'][s.id], b = geo['post-drop'][s.id]; if (!a || !b) return;
+  const x1 = BAR['pre-drop'] + BW, x2 = BAR['post-drop'];
+  svg.appendChild(el('path', { d: `M${x1},${a.y + GAP / 2} L${x2},${b.y + GAP / 2} L${x2},${b.y + b.h - GAP / 2} L${x1},${a.y + a.h - GAP / 2} Z`, fill: s.color, opacity: .16 }));
+});
+function show(ev, html) { tip.innerHTML = html; tip.style.opacity = 1; const r = root.getBoundingClientRect(); let x = ev.clientX - r.left + 14, y = ev.clientY - r.top + 14; if (x + 290 > r.width) x -= 310; tip.style.left = x + 'px'; tip.style.top = y + 'px'; }
+['pre-drop', 'post-drop'].forEach(p => {
+  const X = META[p].x;
+  SEGS.forEach(s => {
+    const g = geo[p][s.id]; if (!g) return;
+    const pct = (g.v / X * 100), h = Math.max(g.h - GAP, 1);
+    const html = `<b>${s.name}</b><br>${META[p].title}: ${g.v.toFixed(1)} of ${X} unworked MQLs (${pct.toFixed(1)}%)<br><span style="color:var(--text-secondary)">${s.note}</span>`;
+    const r = el('rect', { x: BAR[p], y: g.y + GAP / 2, width: BW, height: h, rx: 4, fill: s.color, class: 'blk', tabindex: 0, role: 'img', 'aria-label': `${META[p].title}, ${s.name}: ${g.v.toFixed(1)} of ${X}, ${pct.toFixed(1)}%` });
+    r.addEventListener('mousemove', e => show(e, html)); r.addEventListener('mouseleave', () => tip.style.opacity = 0);
+    r.addEventListener('focus', () => { const b = r.getBoundingClientRect(), rr = root.getBoundingClientRect(); show({ clientX: b.left + 20, clientY: b.top }, html); }); r.addEventListener('blur', () => tip.style.opacity = 0);
+    svg.appendChild(r);
+    if (g.h >= 16) svg.appendChild(el('text', { x: BAR[p] + 12, y: g.y + g.h / 2 + 4, fill: s.ink, class: 'lbl' }, `${Math.round(g.v)} · ${pct.toFixed(1)}%`));
+  });
+  const cx = BAR[p] + BW / 2;
+  svg.appendChild(el('text', { x: cx, y: 16, 'text-anchor': 'middle', class: 'cap-t' }, `${META[p].title}: ${X} unworked of ${META[p].mqls} MQLs (${(X / META[p].mqls * 100).toFixed(0)}%)`));
+  svg.appendChild(el('text', { x: cx, y: 33, 'text-anchor': 'middle', class: 'cap-s' }, META[p].sub));
+});
+// legend, in block order
+const LX = 660; let ly = TOP + 4;
+SEGS.forEach(s => {
+  svg.appendChild(el('rect', { x: LX, y: ly - 11, width: 14, height: 14, rx: 3, fill: s.color }));
+  svg.appendChild(el('text', { x: LX + 24, y: ly, class: 'leg-t' }, s.name));
+  const words = s.note.split(' '); let line = '', lines = [];
+  words.forEach(w => { if ((line + ' ' + w).length > 46) { lines.push(line); line = w; } else { line = (line ? line + ' ' : '') + w; } }); lines.push(line);
+  lines.forEach((t, i) => svg.appendChild(el('text', { x: LX + 24, y: ly + 16 + i * 14, class: 'leg-s' }, t)));
+  ly += 16 + lines.length * 14 + 22;
+});
+// table view
+const t = document.getElementById('tbl');
+let rows = '<tr><th>Segment</th><th>Before: unworked</th><th>Before: share</th><th>After: unworked</th><th>After: share</th></tr>';
+SEGS.forEach(s => { const a = get('pre-drop', s.id), b = get('post-drop', s.id); rows += `<tr><td>${s.name}</td><td>${a.toFixed(1)}</td><td>${(a / 561 * 100).toFixed(1)}%</td><td>${b.toFixed(1)}</td><td>${(b / 199 * 100).toFixed(1)}%</td></tr>`; });
+rows += '<tr><th>Total unworked</th><th>561</th><th>100%</th><th>199</th><th>100%</th></tr>';
+t.innerHTML = rows;
+</script>
+</body>
+</html>

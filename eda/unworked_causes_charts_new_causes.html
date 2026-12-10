@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why MQLs went unworked: new root causes</title>
+<style>
+.viz-root { color-scheme: light; --surface-1:#fff; --text-primary:#191919; --text-secondary:#666; --rule:#e3e3e3;
+  --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600; --s5:#ee7fac; --s6:#008a17; --s7:#6a4ce2; --s8:#8a5a44; --s9:#1f9bb0; --g1:#d2d2d2; --g2:#9c9c9c; }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .viz-root { color-scheme: dark; --surface-1:#191919; --text-primary:#efefef; --text-secondary:#9c9c9c; --rule:#333;
+  --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --s5:#e24d8b; --s6:#0aac23; --s7:#9887ef; --s8:#b98468; --s9:#3bb5c9; --g1:#4a4a4a; --g2:#6f6f6f; } }
+:root[data-theme="dark"] .viz-root { color-scheme: dark; --surface-1:#191919; --text-primary:#efefef; --text-secondary:#9c9c9c; --rule:#333;
+  --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --s5:#e24d8b; --s6:#0aac23; --s7:#9887ef; --s8:#b98468; --s9:#3bb5c9; --g1:#4a4a4a; --g2:#6f6f6f; }
+body { margin:0; background:#f4f4f4; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+@media (prefers-color-scheme: dark) { body { background:#0e0e0e; } }
+.viz-root { max-width:1040px; margin:24px auto; padding:28px 32px 20px; background:var(--surface-1); color:var(--text-primary); border-radius:8px; position:relative; }
+section { margin-bottom:12px; } section[hidden] { display:none; }
+.tabs { display:flex; flex-wrap:wrap; gap:4px; border-bottom:1px solid var(--rule); margin:0 0 20px; }
+.tab { font:inherit; font-size:14px; padding:8px 16px; border:0; border-bottom:2px solid transparent; background:none; color:var(--text-secondary); cursor:pointer; margin-bottom:-1px; }
+.tab:hover { color:var(--text-primary); }
+.tab[aria-selected="true"] { color:var(--text-primary); font-weight:650; border-bottom-color:var(--text-primary); }
+.tab:focus-visible { outline:2px solid var(--s1); outline-offset:-2px; }
+h1 { font-size:20px; line-height:1.3; margin:0 0 6px; font-weight:650; }
+h2 { font-size:16px; margin:22px 0 4px; font-weight:650; }
+.sub { color:var(--text-secondary); font-size:14px; line-height:1.5; margin:0 0 14px; max-width:880px; }
+svg { display:block; width:100%; height:auto; } svg text { font-family:inherit; }
+.blk:hover,.blk:focus { opacity:.85; outline:none; }
+.lbl { font-size:12px; font-weight:600; pointer-events:none; }
+.cap-t { font-size:14px; font-weight:650; fill:var(--text-primary); } .cap-s { font-size:12px; fill:var(--text-secondary); }
+.leg-t { font-size:13px; fill:var(--text-primary); } .leg-s { font-size:11.5px; fill:var(--text-secondary); }
+.ax { font-size:11px; fill:var(--text-secondary); }
+.hit { fill:transparent; } .hit:hover,.hit:focus { fill:var(--text-primary); fill-opacity:.06; outline:none; }
+#tip { position:absolute; pointer-events:none; opacity:0; background:var(--surface-1); color:var(--text-primary); border:1px solid var(--rule); border-radius:6px; padding:8px 10px; font-size:12.5px; line-height:1.45; box-shadow:0 2px 8px rgba(0,0,0,.18); max-width:280px; z-index:5; }
+details { margin-top:10px; font-size:13px; } summary { cursor:pointer; color:var(--text-secondary); }
+table { border-collapse:collapse; margin-top:8px; width:100%; font-size:13px; }
+th,td { text-align:right; padding:5px 8px; border-bottom:1px solid var(--rule); } th:first-child,td:first-child { text-align:left; } th { color:var(--text-secondary); font-weight:600; }
+table.cl th, table.cl td { text-align:left; vertical-align:top; }
+table.cl td:first-child { white-space:nowrap; }
+.note { color:var(--text-secondary); font-size:12px; line-height:1.5; margin:10px 0 0; max-width:900px; }
+</style>
+</head>
+<body>
+<div class="viz-root" id="root">
+  <div class="tabs" id="tabs" role="tablist" aria-label="Views"></div>
+  <div id="charts"></div>
+  <p class="note">Colored blocks tied to a failure are associated with it, not proven causes. Sources: <code>db/root_causes.sql</code> (view <code>rc.flags</code>), <code>db/packet/weekly_report.csv</code>. Each lead is in exactly one cause. Periods: pre-drop = MQL weeks 2026-03-30 to 08-10, post-drop = 08-17 to 09-28. The 32 free-mail form submissions that never became MQLs after 2026-07-13 are not counted anywhere on this page.</p>
+  <div id="tip" role="tooltip"></div>
+</div>
+<script>
+// pre/post counts per cause. n = all leads, val = estimated value of those leads
+const CELLS=[{"cause":"1a","period":"post","n":38,"val":1059134},{"cause":"1a","period":"pre","n":10,"val":170828},{"cause":"1b","period":"pre","n":71,"val":0},{"cause":"2a","period":"post","n":31,"val":409987},{"cause":"2a","period":"pre","n":71,"val":751643},{"cause":"2b","period":"post","n":28,"val":956637},{"cause":"3a","period":"post","n":61,"val":2084102},{"cause":"3b","period":"pre","n":11,"val":375822},{"cause":"4a","period":"post","n":14,"val":307490},{"cause":"4a","period":"pre","n":57,"val":1332459},{"cause":"4b","period":"post","n":55,"val":1024968},{"cause":"4b","period":"pre","n":83,"val":854140},{"cause":"5","period":"post","n":10,"val":341656},{"cause":"5","period":"pre","n":57,"val":1913274},{"cause":"U","period":"pre","n":211,"val":7072280}];
+const WEEKLY=[{"wstart":"2026-03-30","c":27,"wkd":12,"pct":44.4,"c1a":0,"c5":2},{"wstart":"2026-04-06","c":37,"wkd":18,"pct":48.6,"c1a":0,"c5":1},{"wstart":"2026-04-13","c":43,"wkd":15,"pct":34.9,"c1a":0,"c5":3},{"wstart":"2026-04-20","c":58,"wkd":26,"pct":44.8,"c1a":0,"c5":3},{"wstart":"2026-04-27","c":38,"wkd":12,"pct":31.6,"c1a":0,"c5":1},{"wstart":"2026-05-04","c":40,"wkd":13,"pct":32.5,"c1a":0,"c5":2},{"wstart":"2026-05-11","c":46,"wkd":21,"pct":45.7,"c1a":0,"c5":1},{"wstart":"2026-05-18","c":124,"wkd":19,"pct":15.3,"c1a":0,"c5":2},{"wstart":"2026-05-25","c":49,"wkd":25,"pct":51.0,"c1a":0,"c5":3},{"wstart":"2026-06-01","c":41,"wkd":18,"pct":43.9,"c1a":0,"c5":2},{"wstart":"2026-06-08","c":46,"wkd":16,"pct":34.8,"c1a":0,"c5":4},{"wstart":"2026-06-15","c":37,"wkd":12,"pct":32.4,"c1a":0,"c5":1},{"wstart":"2026-06-22","c":40,"wkd":17,"pct":42.5,"c1a":0,"c5":1},{"wstart":"2026-06-29","c":38,"wkd":13,"pct":34.2,"c1a":0,"c5":5},{"wstart":"2026-07-06","c":38,"wkd":15,"pct":39.5,"c1a":0,"c5":5},{"wstart":"2026-07-13","c":45,"wkd":17,"pct":37.8,"c1a":0,"c5":5},{"wstart":"2026-07-20","c":38,"wkd":18,"pct":47.4,"c1a":0,"c5":5},{"wstart":"2026-07-27","c":33,"wkd":10,"pct":30.3,"c1a":0,"c5":6},{"wstart":"2026-08-03","c":28,"wkd":6,"pct":21.4,"c1a":4,"c5":3},{"wstart":"2026-08-10","c":29,"wkd":11,"pct":37.9,"c1a":6,"c5":2},{"wstart":"2026-08-17","c":28,"wkd":3,"pct":10.7,"c1a":10,"c5":1},{"wstart":"2026-08-24","c":34,"wkd":5,"pct":14.7,"c1a":6,"c5":1},{"wstart":"2026-08-31","c":36,"wkd":4,"pct":11.1,"c1a":4,"c5":1},{"wstart":"2026-09-07","c":42,"wkd":8,"pct":19.0,"c1a":4,"c5":1},{"wstart":"2026-09-14","c":41,"wkd":3,"pct":7.3,"c1a":7,"c5":3},{"wstart":"2026-09-21","c":30,"wkd":5,"pct":16.7,"c1a":6,"c5":1},{"wstart":"2026-09-28","c":21,"wkd":5,"pct":23.8,"c1a":1,"c5":2}];
+const TIERV=[["A to C",34166],["D",0],["(not scored)",0]];
+const ALLP=['pre-drop','post-drop'], PK={'pre-drop':'pre','post-drop':'post'};
+const NS='http://www.w3.org/2000/svg', tip=document.getElementById('tip'), root=document.getElementById('root');
+const el=(n,a,t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;return e;};
+const TITLE={'all':'Whole window','pre-drop':'Before the drop','post-drop':'After the drop'}, SUB={'all':'MQL weeks 2026-03-30 to 09-28','pre-drop':'MQL weeks 2026-03-30 to 08-10','post-drop':'MQL weeks 2026-08-17 to 09-28'};
+const cnt=(k,p,f)=>p==='all'?ALLP.reduce((s,q)=>s+cnt(k,q,f),0):(()=>{const r=CELLS.find(c=>c.cause===k&&c.period===PK[p]);return r?+r[f]:0;})();
+const CAUSES=[
+ {k:'1a',name:'1a. v2 forms never an MQL',note:'v2 demo and contact submissions that created no MQL, from 2026-08-05; the v1 forms stopped 2026-07-29/31',color:'var(--s1)',ink:'#fff'},
+ {k:'1b',name:'1b. Free-mail contacts',note:'Free-mail MQLs routed to an AD by contact country; none was worked (last one 2026-07-09)',color:'var(--s8)',ink:'#fff'},
+ {k:'2a',name:'2a. No account with an AD (queue)',note:'The account has no AD or the contact has no account; sent to the queue, none worked',color:'var(--s2)',ink:'#191919'},
+ {k:'2b',name:'2b. Territory change, old AD',note:'Routed to an AD who left on 2026-09-01; the routing table kept the old owner',color:'var(--s3)',ink:'#191919'},
+ {k:'3a',name:'3a. #mql-emea alert undelivered',note:'EMEA Slack channel archived on 2026-08-18; the alert failed',color:'var(--s4)',ink:'#191919'},
+ {k:'3b',name:'3b. Alert never sent (list imports)',note:'Summit badge-scan list loaded as MQLs on 2026-05-19; imports send no alert, so no AD was told. Imports that fit another cause stay there',color:'var(--s9)',ink:'#fff'},
+ {k:'4a',name:'4a. Customer account',note:'Account is a current customer; none worked, and no CSM activity is logged',color:'var(--s5)',ink:'#191919'},
+ {k:'4b',name:'4b. Low intent (tier D or not set, newsletter)',note:'Accounts with fit tier D or not set, and newsletter MQLs from 2026-06-30; hand-raiser forms excluded',color:'var(--s6)',ink:'#fff'},
+ {k:'5',name:'5. Work logged, status not updated',note:'Seller activity on the MQL\'s own contact in the response window, status still MQL',color:'var(--s7)',ink:'#fff'},
+ {k:'U',name:'Not yet explained',note:'Routed normally, no logged activity on the contact; all created by 2026-06-30; the data gives no reason',color:'var(--g2)',ink:'#191919'}];
+const seg=(k,f)=>{const c=CAUSES.find(x=>x.k===k);return {name:c.name,note:c.note,color:c.color,ink:c.ink,val:p=>cnt(k,p,f)};};
+const ALLK=CAUSES.map(c=>c.k), MQLK=ALLK.filter(k=>k!=='1a');
+const tot=(keys,f)=>p=>keys.reduce((s,k)=>s+cnt(k,p,f),0);
+const NEVERN=p=>cnt('1a',p,'n');
+const T0=tot(MQLK,'n'), T1=tot(ALLK,'n');
+const CHARTS=[
+ { title:'Chart 0: all causes, whole window', sub:`One bar, all ${T0('all')} unworked MQLs from 2026-03-30 to 09-28 (100%). Each block shows every unworked MQL in that cause. The grey block is MQLs with no cause yet.`, periods:['all'],
+   total:T0, cap:p=>`${T0(p)} unworked of 1107 MQLs (${Math.round(T0(p)/1107*100)}%)`, segs:MQLK.map(k=>seg(k,'n')) },
+ { title:'Chart 1: all causes plus submissions that never became MQLs, whole window', sub:`One bar, all ${T1('all')} leads lost from 2026-03-30 to 09-28 (100%): ${T0('all')} unworked MQLs plus ${NEVERN('all')} v2 form submissions that never became an MQL (cause 1a).`, periods:['all'],
+   total:T1, cap:p=>`${T1(p)} leads lost: ${T0(p)} unworked MQLs + ${NEVERN(p)} never MQLs`, segs:ALLK.map(k=>seg(k,'n')) },
+ { title:'Chart 2: every unworked MQL as counted, plus submissions that never became MQLs', sub:'Each bar is all leads lost in its period (100%): unworked MQLs plus v2 submissions that never became an MQL.',
+   total:T1, cap:p=>`${T1(p)} leads lost: ${T0(p)} unworked MQLs + ${NEVERN(p)} never MQLs`, segs:ALLK.map(k=>seg(k,'n')) }
+];
+function show(ev,html){tip.innerHTML=html;tip.style.opacity=1;const r=root.getBoundingClientRect();let x=ev.clientX-r.left+14,y=ev.clientY-r.top+14;if(x+290>r.width)x-=310;tip.style.left=x+'px';tip.style.top=y+'px';}
+const BAR={'all':200,'pre-drop':40,'post-drop':380},BW=230,TOP=44,H=480,GAP=2;
+const NT=CHARTS.length+3;
+const ints=(vals)=>{const t=Math.round(vals.reduce((a,b)=>a+b,0)),fl=vals.map(Math.floor);let r=t-fl.reduce((a,b)=>a+b,0);vals.map((v,i)=>[v-Math.floor(v),i]).sort((a,b)=>b[0]-a[0]).forEach(([_,i])=>{if(r>0){fl[i]++;r--;}});return fl;};
+function addTab(i,label,sec){
+  sec.id='panel'+i;sec.setAttribute('role','tabpanel');sec.setAttribute('aria-labelledby','tab'+i);sec.hidden=true;
+  const tb=document.createElement('button');tb.className='tab';tb.id='tab'+i;tb.type='button';tb.setAttribute('role','tab');tb.setAttribute('aria-controls','panel'+i);tb.textContent=label;
+  tb.addEventListener('click',()=>select(i));tb.addEventListener('keydown',e=>{if(e.key==='ArrowRight')select((i+1)%NT,true);if(e.key==='ArrowLeft')select((i+NT-1)%NT,true);});
+  document.getElementById('tabs').appendChild(tb);document.getElementById('charts').appendChild(sec);
+}
+CHARTS.forEach((c,i)=>{
+  const sec=document.createElement('section');
+  sec.innerHTML=`<h1>${c.title}</h1><p class="sub">${c.sub}</p>`;
+  const svg=el('svg',{viewBox:'0 0 980 780',role:'img','aria-label':c.title+'. Full numbers in the table view.'});sec.appendChild(svg);
+  const geo={};const PP=c.periods||ALLP;
+  PP.forEach(p=>{let y=TOP;geo[p]=[];c.segs.forEach((s,k)=>{const v=s.val(p),h=v/c.total(p)*H;geo[p][k]=v>0?{y,h,v}:null;y+=h;});});
+  if(PP.length===2)c.segs.forEach((s,k)=>{const a=geo['pre-drop'][k],b=geo['post-drop'][k];if(!a||!b)return;const x1=BAR['pre-drop']+BW,x2=BAR['post-drop'];
+    svg.appendChild(el('path',{d:`M${x1},${a.y+1} L${x2},${b.y+1} L${x2},${b.y+b.h-1} L${x1},${a.y+a.h-1} Z`,fill:s.color,opacity:.16}));});
+  PP.forEach(p=>{
+    c.segs.forEach((s,k)=>{const g=geo[p][k];if(!g)return;const pct=g.v/c.total(p)*100;
+      const html=`<b>${s.name}</b><br>${TITLE[p]}: ${Math.round(g.v)} of ${Math.round(c.total(p))} (${pct.toFixed(1)}%)<br><span style="color:var(--text-secondary)">${s.note}</span>`;
+      const r=el('rect',{x:BAR[p],y:g.y+1,width:BW,height:Math.max(g.h-GAP,1),rx:4,fill:s.color,class:'blk',tabindex:0,role:'img','aria-label':`${TITLE[p]}, ${s.name}: ${Math.round(g.v)}, ${pct.toFixed(1)}%`});
+      r.addEventListener('mousemove',e=>show(e,html));r.addEventListener('mouseleave',()=>tip.style.opacity=0);
+      r.addEventListener('focus',()=>{const b=r.getBoundingClientRect();show({clientX:b.left+20,clientY:b.top},html);});r.addEventListener('blur',()=>tip.style.opacity=0);
+      svg.appendChild(r);
+      if(g.h>=16)svg.appendChild(el('text',{x:BAR[p]+12,y:g.y+g.h/2+4,fill:s.ink,class:'lbl'},`${Math.round(g.v)} · ${pct.toFixed(1)}%`));});
+    const cx=BAR[p]+BW/2;
+    svg.appendChild(el('text',{x:cx,y:16,'text-anchor':'middle',class:'cap-t'},TITLE[p]+': '+c.cap(p)));
+    svg.appendChild(el('text',{x:cx,y:33,'text-anchor':'middle',class:'cap-s'},SUB[p]));});
+  let ly=TOP+4;const LX=660;
+  c.segs.forEach(s=>{svg.appendChild(el('rect',{x:LX,y:ly-11,width:14,height:14,rx:3,fill:s.color}));svg.appendChild(el('text',{x:LX+24,y:ly,class:'leg-t'},s.name));
+    let line='',lines=[];s.note.split(' ').forEach(w=>{if((line+' '+w).length>46){lines.push(line);line=w;}else line=line?line+' '+w:w;});lines.push(line);
+    lines.forEach((t,j)=>svg.appendChild(el('text',{x:LX+24,y:ly+16+j*14,class:'leg-s'},t)));ly+=16+lines.length*14+20;});
+  const IA=ints(c.segs.map(s=>s.val(PP[0]))),IB=PP.length===2?ints(c.segs.map(s=>s.val('post-drop'))):null;
+  let rows=PP.length===1?'<tr><th>Segment</th><th>MQLs and submissions</th><th>Share</th></tr>':'<tr><th>Segment</th><th>Before</th><th>Before %</th><th>After</th><th>After %</th></tr>';
+  c.segs.forEach((s,k)=>{const a=s.val(PP[0]);rows+=PP.length===1?`<tr><td>${s.name}</td><td>${IA[k]}</td><td>${(a/c.total('all')*100).toFixed(1)}%</td></tr>`:`<tr><td>${s.name}</td><td>${IA[k]}</td><td>${(a/c.total('pre-drop')*100).toFixed(1)}%</td><td>${IB[k]}</td><td>${(s.val('post-drop')/c.total('post-drop')*100).toFixed(1)}%</td></tr>`;});
+  rows+=PP.length===1?`<tr><th>Total</th><th>${Math.round(c.total('all'))}</th><th>100%</th></tr>`:`<tr><th>Total</th><th>${Math.round(c.total('pre-drop'))}</th><th>100%</th><th>${Math.round(c.total('post-drop'))}</th><th>100%</th></tr>`;
+  const d=document.createElement('details');d.innerHTML=`<summary>Table view</summary><table>${rows}</table>`;sec.appendChild(d);
+  addTab(i,'Chart '+i,sec);
+});
+
+// Prioritization: causes from chart 2
+(function(){
+  const NOV=['1b','3b','4a','4b','5'];
+  const c=CHARTS[2],i=CHARTS.length;const IPA=ints(c.segs.map(s=>s.val('pre-drop'))),IPB=ints(c.segs.map(s=>s.val('post-drop')));
+  const rows=c.segs.map((s,k)=>{const key=ALLK[k];const pa=s.val('pre-drop')/c.total('pre-drop')*100,pb=s.val('post-drop')/c.total('post-drop')*100;
+    const vv=p=>{const r=CELLS.find(x=>x.cause===key&&x.period===PK[p]);return r?+r.val:0;};
+    return {name:s.name,a:IPA[k],b:IPB[k],pa,pb,chg:pb-pa,nov:NOV.includes(key),va:NOV.includes(key)?0:vv('pre-drop'),vb:NOV.includes(key)?0:vv('post-drop')};});
+  const sec=document.createElement('section');
+  const usdk=v=>v>=1e6?'$'+(v/1e6).toFixed(2)+'M':'$'+Math.round(v/1000).toLocaleString('en-US')+'k';
+  const fmt=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1)+' pp';
+  let h='<tr><th>Cause</th><th>Before</th><th>Before %</th><th>After</th><th>After %</th><th>Change (pp)</th><th>Est. value before</th><th>Est. value after</th><th>Est. value per lead</th></tr>';
+  rows.forEach(r=>{h+=`<tr><td>${r.name}</td><td>${r.a}</td><td>${r.pa.toFixed(1)}%</td><td>${r.b}</td><td>${r.pb.toFixed(1)}%</td><td><b>${fmt(r.chg)}</b></td>${r.nov?'<td></td><td></td><td></td>':`<td>${usdk(r.va)}</td><td>${usdk(r.vb)}</td><td>${(r.a+r.b)?usdk((r.va+r.vb)/(r.a+r.b)):'–'}</td>`}</tr>`;});
+  const vl=rows.filter(r=>!r.nov).reduce((s,r)=>s+r.a+r.b,0);
+  h+=`<tr><th>Total</th><th>${Math.round(c.total('pre-drop'))}</th><th>100%</th><th>${Math.round(c.total('post-drop'))}</th><th>100%</th><th></th><th>${usdk(rows.reduce((s,r)=>s+r.va,0))}</th><th>${usdk(rows.reduce((s,r)=>s+r.vb,0))}</th><th>${usdk(rows.reduce((s,r)=>s+r.va+r.vb,0)/vl)}</th></tr>`;
+  sec.innerHTML=`<h1>Prioritization</h1><p class="sub">The causes from chart 2, in the same order as the table views on the other tabs, with how far each one's share of lost leads moved from before the drop to after it.</p><table>${h}</table><p class="note">Change (pp) = After % − Before %, where each % is the cause's share of that period's bar in chart 2. It compares shares, so the 20-week and 7-week periods stay comparable. Counts are whole leads, and list-import MQLs are included, as in chart 2. Estimated value = each lead on a tier A, B or C account valued at $34.2k, the opportunity value per worked lead ($5.36M from 41 opportunities over 157 leads); tier D and not-scored leads get $0, since ADs do not work them and there is nothing to measure. One value is used for the three tiers because their separate values (A $22.0k, B $34.0k, C $47.6k) ran against fit and rest on 9, 14 and 18 opportunities, too few to tell the tiers apart. The $34.2k is measured on the MQLs created from 2026-07-01 that were worked (status moved, or work logged on the MQL's own contact) and sit in none of causes 1b, 2a, 2b, 3a, 4a and 4b: 52 tier A, 57 tier B and 48 tier C leads. It assumes an unworked lead would have converted like an average worked healthy lead in July to September. Free-mail leads (1b), alert-less list imports (3b), customer-account leads (4a), low-intent leads (4b) and leads with work logged but no status update (5) have no estimate. 4a and 5 are not money left on the table, just not accounted for; for 4b nobody works tier D, not-set or newsletter leads, so no value per worked lead can be measured for them; 1b contacts have no account and none has an opportunity; the 3b imports are badge scans that were never worked, so their value per lead is unmeasured. All five are left out of the value totals and of the total per-lead figure. Contacts with no account count $0, as do never-MQL leads without an account. The estimate rests on 41 opportunities. It is least reliable for newsletter leads (none were in the group it was measured on) and for the before period, whose leads sit in months the opportunities table barely covers.</p>`;
+  addTab(i,'Prioritization',sec);
+})();
+
+// What the changelog should have recorded
+(function(){
+  const i=CHARTS.length+1;
+  const CL=[
+   ['2026-05-19','The Summit badge-scan list (77 contacts, loaded at 10:00 UTC) was imported as MQLs. No alerts were sent for it and none of the 77 was worked.','3b. Alert never sent: the 11 imports in no other cause. The other 66 stay in 1b (30), 2a (22) and 4b (14)','Yes, as an import. Missing: that the list creates 77 MQLs, routed without an alert.'],
+   ['about 2026-06-30','Status updates rose for MQLs outside the low-intent group (tier A to C accounts with an AD, not newsletter, not customers): 49% got a status change before 2026-07-01 (166 of 339), 75% from then on (117 of 157), and the other 40 had logged activity. The last MQL with no cause is 2026-06-30 16:32 UTC.','Not yet explained (211, all before 2026-07-01)','No'],
+   ['2026-06-30','ADs stopped working newsletter MQLs and MQLs from accounts with fit tier D or not set. Hand-raiser forms are not affected as far as the data shows (no tier D or not-set hand-raiser appears after 2026-07-01).','4b. Low intent','No. Missing: the rule, who set it and when.'],
+   ['2026-07-01','The 83 contacts created on 2026-02-01 began submitting forms (a list reactivation or a campaign?). 110 MQLs, 109 unworked: 108 in 4b, 1 in 4a.','4b. Low intent (mostly)','No. The log has a newsletter ESP move (04-14) and a campaign (06-09); neither fits the date.'],
+   ['2026-07-06','Routing tool auto-convert rule. It converted 14 MQLs 15 to 22 days after creation: 6 on customer accounts and 8 on tier D or not-set accounts.','4a. Customer account; 4b. Low intent','Yes, as "stale leads". Missing: it also converts customer-account MQLs, and which ones.'],
+   ['2026-07-13','Free-mail submissions stopped creating MQLs, and routing by country for contacts with no account ended with them (or changed).','1b. Free-mail contacts (the 71 MQLs before it); the 32 submissions after it are not counted on this page','No'],
+   ['2026-08-04','CMS migration rebuilt the demo and contact forms with new IDs; the MQL rule was not updated for v2. First v2 submissions: 2026-08-05 (contact), 2026-08-06 (demo).','1a. v2 forms never an MQL','Yes. Missing: the new form IDs and the follow-up to update the MQL rule.'],
+   ['2026-08-18','IT archived inactive Slack channels, including #mql-emea, which received MQL alerts. All 61 alerts after it failed (channel_not_found).','3a. #mql-emea alert undelivered','Yes. Missing: that #mql-emea was an alert destination.'],
+   ['2026-09-01','FY27 territory changes: 30 accounts moved off AD-NA-02, AD-NA-03 and AD-APAC-02, who left the same day. The routing table was not updated; 28 MQLs went to the old ADs.','2b. Territory change, old AD','Yes. Missing: the three departures and the routing table update.']];
+  const sec=document.createElement('section');
+  const rows=CL.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('');
+  sec.innerHTML=`<h1>What the changelog should have recorded</h1><p class="sub">Changes the data shows that explain a cause, against the changelog in the packet. "Missing" says what an entry would need so the cause could have been seen when it happened.</p><table class="cl"><tr><th>Date</th><th>What changed</th><th>Cause it explains</th><th>In the changelog today?</th></tr>${rows}</table><p class="note">Causes with no start date inside the window are not listed: the free-mail MQLs of 1b, the queue of 2a, customer accounts (4a) and work logged without a status update (5) were present from the first week. Dates come from the data, not from the changelog, except where it says so.</p>`;
+  addTab(i,'Changelog',sec);
+})();
+
+// Weekly report: original vs updated
+(function(){
+  const i=CHARTS.length+2;
+  const sec=document.createElement('section');
+  const W=WEEKLY.map(w=>({ws:w.wstart,c0:w.c,w0:w.wkd,p0:w.pct,a:w.c1a,b:w.c5,c1:w.c+w.c1a,w1:w.wkd+w.c5,p1:100*(w.wkd+w.c5)/(w.c+w.c1a)}));
+  const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
+  const PRE=W.filter(w=>w.ws<='2026-08-10'),POST=W.filter(w=>w.ws>'2026-08-10');
+  const r=(n,d)=>(100*n/d).toFixed(1)+'%';
+  const o={pre:r(sum(PRE,x=>x.w0),sum(PRE,x=>x.c0)),post:r(sum(POST,x=>x.w0),sum(POST,x=>x.c0))};
+  const u={pre:r(sum(PRE,x=>x.w1),sum(PRE,x=>x.c1)),post:r(sum(POST,x=>x.w1),sum(POST,x=>x.c1))};
+  const drop=(a,b)=>(parseFloat(a)-parseFloat(b)).toFixed(1);
+  sec.innerHTML=`<h1>Weekly report: as reported and updated</h1><p class="sub">The weekly report as the team runs it (top), and the same weeks with two corrections (bottom): the v2 demo and contact submissions that never became an MQL are added to MQLs created (cause 1a, by submission week), and the MQLs with work logged but no status update are added to MQLs worked (cause 5, by MQL week). Bars use the left axis; the line is worked % on the right axis. The dashed line marks the week of 2026-08-17.</p>
+  <p class="sub"><b>As reported:</b> ${sum(W,x=>x.c0)} created, ${sum(W,x=>x.w0)} worked. Worked % before the drop ${o.pre}, after ${o.post} (${drop(o.pre,o.post)} pp lower). <b>Updated:</b> ${sum(W,x=>x.c1)} created (+${sum(W,x=>x.a)}), ${sum(W,x=>x.w1)} worked (+${sum(W,x=>x.b)}). Before the drop ${u.pre}, after ${u.post} (${drop(u.pre,u.post)} pp lower).</p>`;
+  const SW=980,SH=360,L=48,Rm=48,T=34,B=48,PW=SW-L-Rm,PH=SH-T-B,YM=130,PM=80,n=W.length,st=PW/n;
+  const draw=(title,upd)=>{
+    const svg=el('svg',{viewBox:`0 0 ${SW} ${SH}`,role:'img','aria-label':title+': MQLs created and worked per week, and worked percent. Full numbers in the table view.'});
+    svg.appendChild(el('text',{x:L,y:16,class:'cap-t'},title));
+    [0,30,60,90,120].forEach(t=>{const y=T+PH-t/YM*PH;svg.appendChild(el('line',{x1:L,x2:L+PW,y1:y,y2:y,stroke:'var(--rule)'}));svg.appendChild(el('text',{x:L-6,y:y+4,'text-anchor':'end',class:'ax'},t));});
+    [0,20,40,60,80].forEach(t=>{const y=T+PH-t/PM*PH;svg.appendChild(el('text',{x:L+PW+6,y:y+4,class:'ax'},t+'%'));});
+    const cx=k=>L+st*k+st/2;
+    const k0=W.findIndex(w=>w.ws>'2026-08-10');
+    svg.appendChild(el('line',{x1:L+st*k0,x2:L+st*k0,y1:T,y2:T+PH,stroke:'var(--text-secondary)','stroke-dasharray':'4 3'}));
+    W.forEach((w,k)=>{const c=upd?w.c1:w.c0,wk=upd?w.w1:w.w0,bw=st*0.34;
+      svg.appendChild(el('rect',{x:cx(k)-bw-1,y:T+PH-c/YM*PH,width:bw,height:c/YM*PH,fill:'var(--g1)',rx:1}));
+      svg.appendChild(el('rect',{x:cx(k)+1,y:T+PH-wk/YM*PH,width:bw,height:wk/YM*PH,fill:'var(--s1)',rx:1}));
+      if(k%2===0)svg.appendChild(el('text',{x:cx(k),y:T+PH+16,'text-anchor':'middle',class:'ax'},w.ws.slice(5)));});
+    const pts=W.map((w,k)=>[cx(k),T+PH-(upd?w.p1:w.p0)/PM*PH]);
+    svg.appendChild(el('path',{d:'M'+pts.map(p=>p.join(',')).join(' L'),fill:'none',stroke:'var(--s2)','stroke-width':2}));
+    pts.forEach(p=>svg.appendChild(el('circle',{cx:p[0],cy:p[1],r:2.5,fill:'var(--s2)'})));
+    W.forEach((w,k)=>{const c=upd?w.c1:w.c0,wk=upd?w.w1:w.w0,p=upd?w.p1:w.p0;
+      const html=`<b>Week of ${w.ws}</b><br>Created: ${c}${upd?` (${w.c0} + ${w.a} never MQL)`:''}<br>Worked: ${wk}${upd?` (${w.w0} + ${w.b} work logged)`:''}<br>Worked %: ${p.toFixed(1)}%`;
+      const h=el('rect',{x:L+st*k,y:T,width:st,height:PH,class:'hit',tabindex:0,role:'img','aria-label':`Week of ${w.ws}: ${c} created, ${wk} worked, ${p.toFixed(1)}%`});
+      h.addEventListener('mousemove',e=>show(e,html));h.addEventListener('mouseleave',()=>tip.style.opacity=0);
+      h.addEventListener('focus',()=>{const bb=h.getBoundingClientRect();show({clientX:bb.left+20,clientY:bb.top},html);});h.addEventListener('blur',()=>tip.style.opacity=0);
+      svg.appendChild(h);});
+    const lg=[['var(--g1)','MQLs created'],['var(--s1)','MQLs worked'],['var(--s2)','Worked % (right axis)']];let lx=L+PW-330;
+    lg.forEach(([col,t])=>{svg.appendChild(el('rect',{x:lx,y:6,width:12,height:12,rx:2,fill:col}));svg.appendChild(el('text',{x:lx+17,y:16,class:'leg-t'},t));lx+=t.length*6.6+34;});
+    return svg;};
+  sec.appendChild(draw('As reported (weekly_report.csv)',false));
+  const t0='<tr><th>Week</th><th>Created</th><th>Worked</th><th>Worked %</th></tr>'+W.map(w=>`<tr><td>${w.ws}</td><td>${w.c0}</td><td>${w.w0}</td><td>${w.p0.toFixed(1)}%</td></tr>`).join('')+`<tr><th>Total</th><th>${sum(W,x=>x.c0)}</th><th>${sum(W,x=>x.w0)}</th><th>${r(sum(W,x=>x.w0),sum(W,x=>x.c0))}</th></tr>`;
+  const d0=document.createElement('details');d0.innerHTML=`<summary>Table view: as reported</summary><table>${t0}</table>`;sec.appendChild(d0);
+  sec.appendChild(draw('Updated: with causes 1a and 5',true));
+  const t1='<tr><th>Week</th><th>Created</th><th>+ 1a never MQL</th><th>Created, updated</th><th>Worked</th><th>+ 5 work logged</th><th>Worked, updated</th><th>Worked %, updated</th></tr>'+W.map(w=>`<tr><td>${w.ws}</td><td>${w.c0}</td><td>${w.a}</td><td>${w.c1}</td><td>${w.w0}</td><td>${w.b}</td><td>${w.w1}</td><td>${w.p1.toFixed(1)}%</td></tr>`).join('')+`<tr><th>Total</th><th>${sum(W,x=>x.c0)}</th><th>${sum(W,x=>x.a)}</th><th>${sum(W,x=>x.c1)}</th><th>${sum(W,x=>x.w0)}</th><th>${sum(W,x=>x.b)}</th><th>${sum(W,x=>x.w1)}</th><th>${r(sum(W,x=>x.w1),sum(W,x=>x.c1))}</th></tr>`;
+  const d1=document.createElement('details');d1.innerHTML=`<summary>Table view: updated</summary><table>${t1}</table>`;sec.appendChild(d1);
+  addTab(i,'Weekly report',sec);
+})();
+
+function select(n,focus){tip.style.opacity=0;for(let i=0;i<NT;i++){const on=i===n;document.getElementById('panel'+i).hidden=!on;const t=document.getElementById('tab'+i);t.setAttribute('aria-selected',on);t.tabIndex=on?0:-1;if(on&&focus)t.focus();}history.replaceState(null,'','#chart'+n);}
+select(Math.min(Math.max(parseInt((location.hash.match(/chart(\d+)/)||[])[1]||0),0),NT-1));
+</script>
+</body>
+</html>
