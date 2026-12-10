@@ -5,11 +5,9 @@ In order. The director updates this file each round.
 ## Now
 
 - [x] Neon passwords rotated and `~/.config/funnel-doctor/secrets.env` updated (values stay unquoted).
-- [ ] Tell S5 to rerun `scripts/vercel-env.sh` and redeploy so Vercel has the new Neon URLs.
 - [ ] Vercel, both projects, Settings, Deployment Protection: turn Vercel Authentication off for all deployments. This lets the panel open the dev and prod URLs without a login.
 - [x] Interceptor is loaded in the Chrome profile "Interceptor Test", and Chrome is running with it open.
-- [ ] Tell S4 "continue" and that profile name, and approve its push and PR into `dev`.
-- [ ] Send each session the same message: "Rebase on `dev`, then read your section of `docs/requests/director-replies.md` and do round 1."
+- [ ] Send S1, S3, S4 and S5 the same message: "Rebase on `dev`, then read your section of `docs/requests/director-replies.md` and do round 1." That message also covers S5's Vercel env rerun and S4's go-ahead.
 - [ ] Open a new S2 session only when the director says S3 has merged.
 
 ## Before the demo
