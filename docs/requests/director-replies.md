@@ -26,7 +26,7 @@ State of `dev`: S1 (data and simulator), S2 (detection) and S5 (infra) are merge
 
 ### S4
 
-1. Vitor connects Interceptor (`s4-interceptor-setup.md`) and approves the push. Push `feat/s4-web`, open the PR into `dev` with screenshots.
+1. Interceptor is connected: the Chrome profile is "Interceptor Test" and Chrome is running with it open. Take the screenshots, then push `feat/s4-web` and open the PR into `dev`. Vitor approves the push by telling you "continue".
 2. Rebase on `dev`. S1, S2 and S5 are in, so test against the real API after one local backfill.
 3. Show inputs with cause `generic:status_updated` and an `ok` sales step as "pending fix", not as an alert.
 4. Implement the drill-down note for the extra `corrected` bars.
@@ -34,7 +34,7 @@ State of `dev`: S1 (data and simulator), S2 (detection) and S5 (infra) are merge
 
 ### S5
 
-1. Vitor turns off Vercel Authentication on both projects (see `vitor-todo.md`) and rotates the Neon passwords first. After rotation, run `scripts/vercel-env.sh` again and redeploy so Vercel has the new URLs.
+1. The Neon passwords are rotated and `secrets.env` has the new URLs. Run `scripts/vercel-env.sh` again and redeploy so Vercel has them. Vercel Authentication is Vitor's step (see `vitor-todo.md`).
 2. Do not merge `dev` into `prod` yet. The director opens that PR after S3 merges, so the first prod deploy has the agent and delivery code.
 3. Then run your remaining checks (health on both environments, test write, break-dev drill with the watchdog email, screenshot).
 4. Add the live-demo order from SPEC 11.4 to `docs/ops.md`.
