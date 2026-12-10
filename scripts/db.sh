@@ -5,7 +5,7 @@
 #   scripts/db.sh load <url>           (re)load the source tables from packet/ (DROPS and recreates them)
 #   scripts/db.sh migrate <url>        apply api/migrations/*.sql (idempotent; app-state tables, never dropped by `load`)
 #   scripts/db.sh oracle <url>         load the EDA views (schema rc) used as a regression oracle for the detection rules
-#   scripts/db.sh reset-state <url>    empty the app-state tables (incidents, deliveries, ...) and set the frontier to sim_start
+#   scripts/db.sh reset-state <url>    empty the simulation output (incidents, deliveries, ...; heartbeats stay) and set the frontier to sim_start
 #   scripts/db.sh setup <url>          load + migrate + oracle
 #
 # <url> is a Postgres URL, e.g. postgresql://localhost/funnel_doctor_dev
@@ -36,7 +36,7 @@ case "$cmd" in
     need; P -f "$ROOT/db/root_causes.sql" >/dev/null; echo "rc.* views loaded" ;;
   reset-state)
     need
-    P -c "TRUNCATE incident_events, alert_deliveries, diagnoses, incident_findings, incidents, heartbeats RESTART IDENTITY CASCADE;
+    P -c "TRUNCATE incident_events, alert_deliveries, diagnoses, incident_findings, incidents RESTART IDENTITY CASCADE;
           UPDATE sim_state SET frontier = sim_start, updated_at = now();" ;;
   setup)
     need; "$0" load "$arg"; "$0" migrate "$arg"; "$0" oracle "$arg" ;;
