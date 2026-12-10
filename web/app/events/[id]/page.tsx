@@ -2,7 +2,7 @@
 
 import { use, useState } from "react";
 import { useApi, useClock } from "@/lib/hooks";
-import type { S } from "@/lib/api";
+import { isPendingFix, type S } from "@/lib/api";
 import { fmtDt } from "@/lib/time";
 import { Kv, L, Load, Muted, State, Title } from "@/components/bits";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -60,10 +60,15 @@ export default function EventPage({ params }: PageProps<"/events/[id]">) {
               {e.item_id}
             </Title>
             <div className="mb-2 flex items-baseline gap-3 text-base">
-              <State v={e.verdict} />
+              <State v={isPendingFix(e) ? "pending_fix" : e.verdict} />
               {e.cause_id && <span>cause {e.cause_id}</span>}
               {e.incident_id && <L href={`/incidents/${e.incident_id}`}>{e.incident_id}</L>}
             </div>
+            {isPendingFix(e) && (
+              <div className="mb-2 text-xs text-muted-foreground">
+                a seller logged activity, but the status was not moved. The work happened; the record needs fixing. Not an alert.
+              </div>
+            )}
             <dl className="mb-8 space-y-0.5 text-xs">
               <Kv k="contact">{e.contact_email ?? e.contact_id}</Kv>
               <Kv k="account">{e.account_name ?? "–"}</Kv>
@@ -75,8 +80,7 @@ export default function EventPage({ params }: PageProps<"/events/[id]">) {
             </dl>
             <ol className="space-y-6">
               {e.steps_detail.map((s, n) => (
-                <li key={s.step} className="grid grid-cols-[1.5rem_1fr] gap-x-2">
-                  <State v={s.status} glyphOnly />
+                <li key={s.step}>
                   <div>
                     <div className={s.status === "failed" ? "font-bold" : "font-semibold"}>
                       {n + 1}. {s.label} <span className="font-normal"><State v={s.status} /></span>

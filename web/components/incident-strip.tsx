@@ -32,15 +32,17 @@ export function IncidentStrip() {
             {d
               .filter((i) => i.status !== "resolved")
               .map((i) => (
-                <li key={i.incident_id} className="flex flex-wrap items-baseline gap-x-3">
-                  <State v={i.severity === "critical" ? "failed" : "pending"} glyphOnly />
-                  <L href={`/incidents/${i.incident_id}`} className="font-semibold">
+                <li key={i.incident_id} className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-2 sm:grid-cols-[1rem_minmax(0,28rem)_17rem_1fr]">
+                  <span className={i.severity === "critical" ? "font-bold text-accent-red" : "text-muted-foreground"}>
+                    {i.severity === "critical" ? "✗" : "·"}
+                  </span>
+                  <L href={`/incidents/${i.incident_id}`} className="truncate font-semibold">
                     {i.title}
                   </L>
-                  <span className="text-xs text-muted-foreground">
+                  <span className="col-start-2 text-xs text-muted-foreground sm:col-start-auto">
                     {i.severity} · {i.affected_count} items · {usd(i.value_at_stake_usd)}
                   </span>
-                  <span className="text-xs">
+                  <span className="col-start-2 text-xs sm:col-start-auto">
                     <SlaText i={i} />
                   </span>
                 </li>

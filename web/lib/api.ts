@@ -43,3 +43,7 @@ export function post<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export const refresh = () => window.dispatchEvent(new Event("fd:refresh"));
+
+/** A failure at the status step with seller activity already logged: work happened, the status just was not moved. Not an alert. */
+export const isPendingFix = (e: Pick<S["EventSummary"], "cause_id" | "steps">) =>
+  e.cause_id === "generic:status_updated" && e.steps.sales_activity === "ok";

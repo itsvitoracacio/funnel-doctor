@@ -7,7 +7,7 @@ import type { S } from "@/lib/api";
 import { fmtDt } from "@/lib/time";
 import { H2, L, Load, Muted, State, Title } from "@/components/bits";
 import { Button } from "@/components/ui/button";
-import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
+import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 
 const config = {
   reported: { label: "reported", color: "var(--color-muted-foreground)" },
@@ -44,6 +44,7 @@ export default function Weekly() {
               <Bar
                 key={series}
                 dataKey={`${series}_${metric}`}
+                name={series}
                 fill={`var(--color-${series})`}
                 radius={0}
                 cursor="pointer"
@@ -58,15 +59,19 @@ export default function Weekly() {
           const axes = (
             <>
               <CartesianGrid vertical={false} strokeOpacity={0.4} />
-              <XAxis dataKey="week" tickFormatter={tick} tickLine={false} axisLine={false} fontSize={10} interval={1} />
+              <XAxis dataKey="week" tickFormatter={tick} tickLine={false} axisLine={false} fontSize={10} interval="preserveStartEnd" minTickGap={18} />
               <YAxis tickLine={false} axisLine={false} width={28} fontSize={10} />
               <ChartTooltip content={<ChartTooltipContent />} />
-              <ChartLegend content={<ChartLegendContent />} />
             </>
           );
           return (
             <>
-              <H2 right="… = window still open, bars lighter">created per week</H2>
+              <div className="mt-6 flex gap-4 text-xs">
+                <span><span className="text-muted-foreground">■</span> reported</span>
+                <span><span>■</span> corrected</span>
+                <span className="text-muted-foreground">… = week window still open, bars lighter</span>
+              </div>
+              <H2>created per week</H2>
               <ChartContainer config={config} className="h-44 w-full" role="img" aria-label="created per week, reported vs corrected">
                 <BarChart data={data} margin={{ left: 0, right: 0 }}>
                   {axes}
@@ -84,12 +89,22 @@ export default function Weekly() {
               <ChartContainer config={config} className="h-36 w-full" role="img" aria-label="worked percent per week, reported vs corrected">
                 <LineChart data={data} margin={{ left: 0, right: 8 }}>
                   {axes}
-                  <Line dataKey="reported_pct" stroke="var(--color-reported)" dot={false} strokeWidth={1.5} isAnimationActive={false} connectNulls={false} />
-                  <Line dataKey="corrected_pct" stroke="var(--color-corrected)" dot={false} strokeWidth={1.5} isAnimationActive={false} />
+                  <Line name="reported" dataKey="reported_pct" stroke="var(--color-reported)" dot={false} strokeWidth={1.5} isAnimationActive={false} connectNulls={false} />
+                  <Line name="corrected" dataKey="corrected_pct" stroke="var(--color-corrected)" dot={false} strokeWidth={1.5} isAnimationActive={false} />
                 </LineChart>
               </ChartContainer>
 
-              {sel && <Drill sel={sel} asOf={asOf} onClose={() => setSel(null)} />}
+              {sel && (
+                <Drill
+                  sel={sel}
+                  asOf={asOf}
+                  extra={(() => {
+                    const p = r.points.find((x) => x.week_start === sel.week);
+                    return p ? p.corrected[sel.metric] - p.recomputed[sel.metric] : 0;
+                  })()}
+                  onClose={() => setSel(null)}
+                />
+              )}
 
               <H2>definitions</H2>
               <dl className="space-y-3 text-xs">
@@ -166,13 +181,19 @@ export default function Weekly() {
   );
 }
 
-function Drill({ sel, asOf, onClose }: { sel: Sel; asOf: string | undefined; onClose: () => void }) {
+function Drill({ sel, asOf, extra, onClose }: { sel: Sel; asOf: string | undefined; extra: number; onClose: () => void }) {
   const q = useApi<S["MqlRow"][]>(`/api/weekly/${sel.week}/mqls`, { series: sel.metric, as_of: asOf });
   return (
     <section aria-label="mqls behind the bar">
       <H2 right={<Button variant="ghost" size="xs" onClick={onClose}>close ✕</Button>}>
         MQLs behind week {sel.week} · {sel.metric}
       </H2>
+      {extra > 0 && (
+        <div className="mb-2 text-xs">
+          + {extra} {sel.metric === "created" ? "submissions that never became an MQL" : "MQLs with seller activity but no status change"}
+          <span className="text-muted-foreground"> (in the corrected bar, no MQL row to list)</span>
+        </div>
+      )}
       <Load q={q} rows={4} empty="no MQLs in this week" isEmpty={(d) => d.length === 0}>
         {(rows) => {
           const shown = rows;

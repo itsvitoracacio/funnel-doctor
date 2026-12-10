@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useApi, useClock, useQueryState } from "@/lib/hooks";
-import { STEPS, type S } from "@/lib/api";
+import { STEPS, isPendingFix, type S } from "@/lib/api";
 import { fmtDt } from "@/lib/time";
 import { L, Load, Muted, State, StepGlyph, Title } from "@/components/bits";
 import { IncidentStrip } from "@/components/incident-strip";
@@ -91,7 +91,7 @@ export default function Monitor() {
               <table className="w-full min-w-[760px] text-left">
                 <thead className="text-xs text-muted-foreground">
                   <tr>
-                    <th className="py-1 pr-3 font-normal">time (utc)</th>
+                    <th className="py-1 pr-3 font-normal">time (utc, 2026)</th>
                     <th className="pr-3 font-normal">input</th>
                     <th className="pr-3 font-normal">account</th>
                     <th className="pr-3 font-normal">
@@ -111,24 +111,24 @@ export default function Monitor() {
                 <tbody>
                   {d.items.map((e) => (
                     <tr key={e.item_id} className="align-baseline hover:bg-muted/50">
-                      <td className="whitespace-nowrap py-1 pr-3 text-muted-foreground">{fmtDt(e.timestamp)}</td>
-                      <td className="pr-3">
+                      <td className="whitespace-nowrap py-1 pr-3 text-muted-foreground">{fmtDt(e.timestamp).slice(5)}</td>
+                      <td className="whitespace-nowrap pr-3">
                         <L href={`/events/${encodeURIComponent(e.item_id)}`} className="font-semibold">
                           {e.item_id}
                         </L>{" "}
                         <Muted>{e.item_type === "list_import" ? "import" : (e.form_name ?? e.form_id ?? "form")}</Muted>
                       </td>
-                      <td className="max-w-48 truncate pr-3">{e.account_name ?? <Muted>–</Muted>}</td>
+                      <td className="max-w-44 truncate pr-3">{e.account_name ?? <Muted>–</Muted>}</td>
                       <td className="whitespace-nowrap pr-3">
                         {STEPS.map((s) => (
                           <StepGlyph key={s.id} s={e.steps[s.id]} />
                         ))}
                       </td>
                       <td className="pr-3">
-                        <State v={e.verdict} />
+                        <State v={isPendingFix(e) ? "pending_fix" : e.verdict} />
                       </td>
-                      <td className="pr-3">{e.cause_id ?? <Muted>–</Muted>}</td>
-                      <td>{e.incident_id ? <L href={`/incidents/${e.incident_id}`}>{e.incident_id}</L> : <Muted>–</Muted>}</td>
+                      <td className="whitespace-nowrap pr-3">{e.cause_id?.replace("generic:", "gen:") ?? <Muted>–</Muted>}</td>
+                      <td className="whitespace-nowrap">{e.incident_id ? <L href={`/incidents/${e.incident_id}`}>{e.incident_id.replace("INC-", "").replace("generic-", "gen-")}</L> : <Muted>–</Muted>}</td>
                     </tr>
                   ))}
                 </tbody>

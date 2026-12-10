@@ -29,13 +29,14 @@ const G: Record<string, [string, string]> = {
   dry_run: ["…", "dry run"],
   acknowledged: ["…", "acknowledged"],
   skipped: ["–", "skipped"],
+  pending_fix: ["…", "pending fix"],
 };
 
 /** State = glyph + text. Failure is bold; everything else is plain or muted. */
 export function State({ v, glyphOnly }: { v: string; glyphOnly?: boolean }) {
   const [g, t] = G[v] ?? ["·", v];
   const bad = v === "failed" || v === "open";
-  const quiet = v === "skipped" || v === "pending" || v === "in_progress" || v === "dry_run";
+  const quiet = v === "skipped" || v === "pending" || v === "in_progress" || v === "dry_run" || v === "pending_fix";
   return (
     <span className={cn("whitespace-nowrap", bad && "font-bold text-accent-red", quiet && "text-muted-foreground")} title={t}>
       {g}
