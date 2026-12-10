@@ -34,7 +34,7 @@ An input is a form submission or a list-import MQL. The system checks every inpu
 - The data covers 2026-04-01 to 2026-09-30 (UTC). `sim_state` holds `sim_start`, `sim_end`, `frontier`, `tick_seconds` (86400: one daily check).
 - Every read endpoint takes `as_of` (default: the frontier). The system must show exactly what it would have known at that moment. See `api/app/asof.py` for the traps: several columns in the source describe *today* (`status_today`, `current_owner`, `accounts.ad_owner`, `team.active`).
 - Time travel is a filter. Derived state (incidents, findings, deliveries) carries virtual timestamps; reading at an earlier `as_of` just hides what had not happened yet. Nothing is recomputed or deleted when you go back.
-- Advancing is the only thing that writes. `POST /api/sim/advance {to, deliver}` runs one tick per day from the frontier to `to`: each tick evaluates the rules as of that day, opens/updates/resolves incidents, asks the agent for a diagnosis, and sends alerts (Slack and email) when `deliver` is true. Idempotent: ticking a day twice changes nothing. Alerts are sent only the first time the frontier passes a moment.
+- Advancing is the only thing that writes. `POST /api/sim/advance {to, deliver}` runs one tick per day from the frontier to `to`, each stamped 23:59:59 UTC of that day (so a rule that fires on day D is visible at any `as_of` on D after that moment); each tick evaluates the rules as of that day, opens/updates/resolves incidents, asks the agent for a diagnosis, and sends alerts (Slack and email) when `deliver` is true. Idempotent: ticking a day twice changes nothing. Alerts are sent only the first time the frontier passes a moment.
 - A backfill from `sim_start` to `sim_end` runs with `deliver=false`, so the demo can start with history in place without spamming Slack. During the presentation, advance with `deliver=true` to show the real alerts arrive.
 - `POST /api/sim/reset` empties the derived tables and moves the frontier back to `sim_start`.
 
@@ -50,6 +50,8 @@ A rule is a pure function `evaluate(conn, as_of) -> list[Finding]` (`app/engine/
 | R-2b | `2b` | routed | an MQL assigned to the `old_ad` of a territory change whose `effective_date` is on or before the MQL date (the EDA definition). Evidence includes `team.active/end_date` of that AD. `found_at` = `assigned_at` | the old AD's `user_id` |
 | R-3a | `3a` | notified | a `notifications_log` row with `delivered = false`. `found_at` = `sent_at` | `channel` |
 | generic | `generic:<step>` | any | any item whose step failed and that no specific rule claimed (partial form failures such as the free-mail newsletter submissions, customer accounts, no activity, status not updated, import with no alert, SYS-QUEUE routing) | `<step>:<form_id or reason>` |
+
+Work logged inside the response window with the status never updated is a pending fix (cause 5), not an alert: the weekly `corrected` series counts it as worked, and no incident opens for it. An item with no activity and no status change still alerts.
 
 The generic rule opens an incident only at 3+ findings for the same entity within 7 days, so a single stray failure does not page anyone. Specific rules open on the first finding.
 
@@ -80,6 +82,7 @@ Rules of the road:
 ## 5. Delivery
 
 - Alerts (`app/delivery/`): Slack via bot token (`chat.postMessage`, follow-ups threaded under the first message with `thread_ts`) and email via Resend. Every attempt, including failures, is a row in `alert_deliveries`. If Slack fails, the email still goes out and the failure is recorded.
+- Batching: an incident is P1 when any of its findings is a P1 item (demo or partner form), otherwise P2. P1 incidents alert one by one, as they open. P2 incidents opened on the same tick are grouped into one alert per day, listing each incident with its own diagnosis. Follow-ups (SLA breach, resolution) stay per incident, threaded under that incident's first message.
 - System health is separate: a watchdog (scheduled GitHub Actions workflow, outside Vercel) calls `POST /api/health/deep` every 5 minutes. That endpoint checks the database, Slack `auth.test`, OpenAI and LangSmith reachability, and writes a `heartbeats` row. If the call fails, times out or reports `ok:false`, the workflow emails the owner through Resend directly. It does not depend on the app or on Slack. The System page shows the recent heartbeats.
 - `DELIVERY_MODE=dry_run` (default) records `dry_run` rows and sends nothing.
 
@@ -143,7 +146,7 @@ Each file has one owner. Sessions touch only their own. Need a change elsewhere:
 ## 11. The demo is done when
 
 1. Backfilled to 2026-09-30, the Incidents page shows 1a (two forms), 2b and 3a with the item counts of the oracle table.
-2. Stepping the time bar back to 2026-08-10 shows none of them; at 2026-08-19 shows 1a and 3a opened; at 2026-09-02 shows 2b.
+2. Stepping the time bar back to 2026-08-05 shows none of them; at 2026-08-10 shows 1a only (opened 2026-08-07); at 2026-08-19 shows 1a and 3a (3a opened 2026-08-18); at 2026-09-02 shows all three (2b opened 2026-09-01).
 3. Clicking any input shows its six steps and, for a failure, the reason with the lookups behind it.
 4. A live `advance` over the week of 2026-08-17 posts the real alerts to Slack in a thread and emails the fallback copy.
 5. Every agent call appears in LangSmith with its incident id.
