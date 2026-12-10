@@ -148,7 +148,7 @@ Each file has one owner. Sessions touch only their own. Need a change elsewhere:
 1. Backfilled to 2026-09-30, the Incidents page shows 1a (two forms), 2b and 3a with the item counts of the oracle table.
 2. Stepping the time bar back to 2026-08-05 shows none of them; at 2026-08-10 shows 1a only (opened 2026-08-07); at 2026-08-19 shows 1a and 3a (3a opened 2026-08-18); at 2026-09-02 shows all three (2b opened 2026-09-01).
 3. Clicking any input shows its six steps and, for a failure, the reason with the lookups behind it.
-4. A live `advance` over the week of 2026-08-17 posts the real alerts to Slack in a thread and emails the fallback copy.
+4. After a dry history up to 2026-08-06, a live `advance` to 2026-08-23 posts the real alerts to Slack and emails the fallback copy: 1a (opened 08-07 and 08-11) and 3a (opened 08-18), each in a thread, with the P2 incidents of a day grouped in one alert. A further live advance to 2026-09-02 adds 2b.
 5. Every agent call appears in LangSmith with its incident id.
 6. The weekly chart shows the reported, recomputed and corrected series; verification shows 0 diffs reported vs recomputed; any bar drills down to its MQLs.
 7. Breaking the system (a bad `DATABASE_URL` on dev) makes the watchdog email within 10 minutes.
