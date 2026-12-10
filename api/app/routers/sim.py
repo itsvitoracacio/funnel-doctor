@@ -1,25 +1,31 @@
-"""OWNER: Session 1 (data). Replace the mock with the real clock, `advance` (calls the engine's run_tick) and `reset`."""
+"""OWNER: Session 1 (data). The virtual clock: read it, advance it (drives detection), reset it."""
 
 from fastapi import APIRouter
 
-from app import mock
+from app import sim
+from app.db import Conn
 from app.schemas import AdvanceRequest, AdvanceResult, SimState
 
 router = APIRouter(prefix="/api/sim", tags=["sim"])
 
 
 @router.get("", response_model=SimState)
-def get_sim() -> SimState:
-    return mock.sim_state()
+def get_sim(conn: Conn) -> SimState:
+    return sim.get_state(conn)
 
 
 @router.post("/advance", response_model=AdvanceResult)
-def advance(req: AdvanceRequest) -> AdvanceResult:
+def advance(conn: Conn, req: AdvanceRequest) -> AdvanceResult:
+    state, c = sim.advance(conn, req.to, req.deliver)
     return AdvanceResult(
-        sim=mock.sim_state(), ticks_run=0, incidents_opened=0, incidents_resolved=0, alerts_sent=0
+        sim=state,
+        ticks_run=c.ticks_run,
+        incidents_opened=c.incidents_opened,
+        incidents_resolved=c.incidents_resolved,
+        alerts_sent=c.alerts_sent,
     )
 
 
 @router.post("/reset", response_model=SimState)
-def reset() -> SimState:
-    return mock.sim_state()
+def reset(conn: Conn) -> SimState:
+    return sim.reset(conn)

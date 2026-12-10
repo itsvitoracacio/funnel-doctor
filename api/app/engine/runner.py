@@ -1,17 +1,45 @@
-"""OWNER: Session 2 (detection). Scaffold stub: Session 1's `POST /api/sim/advance` calls `run_tick` per tick.
+"""The detection tick. Session 1's `POST /api/sim/advance` calls `run_tick` once per virtual day.
 
-run_tick(conn, as_of, deliver):
-  1. evaluate every Rule as of `as_of`; group Findings into incidents by (cause_id, entity_key)
-  2. open / update / auto-resolve incidents; write incidents, incident_findings, incident_events (virtual time = as_of)
-  3. for each newly opened incident: build an EvidenceBundle, call agent.service.ensure_diagnosis, then
-     delivery.service.dispatch(kind='opened', deliver=deliver); same for sla_breach and resolved
-Must be idempotent: running the same tick twice changes nothing.
+One tick, as of `as_of`:
+  1. evaluate every rule; group the findings into incidents by (cause_id, entity_key)
+  2. open new incidents, attach new findings to open ones, escalate severity, auto-resolve quiet ones
+  3. record `sla_breach` events for SLAs that ran out since the last tick
+  4. for each opened, breached or resolved incident: diagnose (agent), then dispatch the alert (delivery)
+
+Everything is written in virtual time (`as_of`). A tick is idempotent: the same tick twice writes nothing new,
+and alerts go out only for events this call created (so a backfill with deliver=False never re-sends later).
 """
 
+from __future__ import annotations
+
+import logging
+import re
+from collections import defaultdict
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 import psycopg
+from psycopg.types.json import Jsonb
+
+from app.agent.interface import AlertKind, EvidenceBundle
+from app.agent.service import ensure_diagnosis, latest_diagnosis
+from app.delivery.service import dispatch
+from app.engine.read import incident_detail
+from app.engine.rules import evaluate_all
+from app.engine.severity import escalate, severity_for, sla_for, title_for
+from app.engine.types import Finding
+from app.pipeline.source import Snapshot, load_snapshot
+from app.pipeline.trace import describe_steps, trace_all
+from app.schemas import Diagnosis
+
+log = logging.getLogger(__name__)
+
+GENERIC_MIN_FINDINGS = 3
+GENERIC_WINDOW = timedelta(days=7)
+QUIET_TO_RESOLVE = timedelta(days=7)
+CHANGELOG_BEFORE = timedelta(days=14)
+SAMPLE_ITEMS = 5
+_LOCK = 7_420_001  # advisory lock: one tick at a time
 
 
 @dataclass
@@ -21,5 +49,349 @@ class TickResult:
     alerts_sent: int = 0
 
 
+def _slug(s: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_.]+", "-", s).strip("-")
+
+
+def incident_id_for(cause_id: str, entity_key: str, taken: set[str]) -> str:
+    base = (
+        f"INC-generic-{_slug(entity_key)}"
+        if cause_id.startswith("generic")
+        else f"INC-{cause_id}-{_slug(entity_key)}"
+    )
+    iid, n = base, 1
+    while iid in taken:
+        n += 1
+        iid = f"{base}-{n}"
+    return iid
+
+
+def _event(conn: psycopg.Connection, incident_id: str, at: datetime, kind: str, detail: dict) -> None:
+    conn.execute(
+        "INSERT INTO incident_events (incident_id, at, kind, detail) VALUES (%s, %s, %s, %s)",
+        (incident_id, at, kind, Jsonb(detail)),
+    )
+
+
+def _template_diagnosis(title: str) -> Diagnosis:
+    return Diagnosis(
+        reason=title,
+        root_cause="Not diagnosed: the diagnosis step failed or has not run.",
+        probable_solution="Open the incident, check the sample items and their lookups.",
+        source="template",
+    )
+
+
+def _alert(
+    conn: psycopg.Connection,
+    incident_id: str,
+    kind: AlertKind,
+    as_of: datetime,
+    deliver: bool,
+    diag: Diagnosis | None,
+) -> int:
+    """Dispatch one alert and put each attempt on the timeline. Returns how many went out for real."""
+    try:
+        diag = diag or latest_diagnosis(conn, incident_id)
+        detail = incident_detail(conn, incident_id, as_of, diagnosis=diag)
+        deliveries = dispatch(
+            conn, detail, diag or _template_diagnosis(detail.title), kind, as_of, deliver=deliver
+        )
+    except Exception:  # an alert problem must never stop detection
+        log.exception("dispatch failed for %s (%s)", incident_id, kind)
+        _event(
+            conn,
+            incident_id,
+            as_of,
+            "alert_failed",
+            {"kind": kind, "error": "dispatch raised; see server log"},
+        )
+        return 0
+    sent = 0
+    for d in deliveries:
+        ok = d.status in ("sent", "dry_run")
+        _event(
+            conn,
+            incident_id,
+            as_of,
+            "alert_sent" if ok else "alert_failed",
+            {"kind": kind, "channel": d.channel, "target": d.target, "status": d.status, "error": d.error},
+        )
+        sent += d.status == "sent"
+    return sent
+
+
+def _bundle(
+    snap: Snapshot,
+    incident_id: str,
+    cause_id: str,
+    step: str,
+    entity_key: str,
+    findings: list[Finding],
+    value: float,
+) -> EvidenceBundle:
+    traces = trace_all(snap)
+    first, last = min(f.found_at for f in findings), max(f.found_at for f in findings)
+    samples = []
+    for f in findings[:SAMPLE_ITEMS]:
+        t = traces[f.item_id]
+        sr = next(d for d in describe_steps(snap, t) if d.step == f.step)
+        samples.append(
+            {
+                "item_id": f.item_id,
+                "item_type": f.item_type,
+                "timestamp": t.item.ts.isoformat(),
+                "form_id": t.item.form_id,
+                "account_id": t.item.account_id,
+                "assigned_to": t.assigned_to,
+                "found_at": f.found_at.isoformat(),
+                "observed": sr.observed,
+                "reason": sr.reason,
+            }
+        )
+    lookups, seen = [], set()
+    for f in (findings[0], findings[-1]):
+        for lk in f.evidence:
+            if lk.name not in seen:
+                seen.add(lk.name)
+                lookups.append(lk)
+    lo = (first - CHANGELOG_BEFORE).date().isoformat()
+    changelog = [c for c in snap.changelog if lo <= c["date"] <= first.date().isoformat()]
+    return EvidenceBundle(
+        incident_id=incident_id,
+        cause_id=cause_id,
+        step=step,
+        entity_key=entity_key,
+        as_of=snap.as_of,
+        first_seen=first,
+        last_seen=last,
+        affected_count=len(findings),
+        value_at_stake_usd=value,
+        sample_items=samples,
+        lookups=lookups,
+        changelog=changelog,
+    )
+
+
+def _recovered(snap: Snapshot, cause_id: str, entity_key: str, since: datetime) -> bool:
+    """The rule's condition no longer holds for new events: something after `since` passed where findings used to fail."""
+    if cause_id == "1a":
+        return any(t > since for t in snap.mql_ts_by_form.get(entity_key, []))
+    if cause_id == "3a":
+        return any(
+            n.channel == entity_key and n.delivered and n.sent_at > since for n in snap.notifications.values()
+        )
+    if cause_id == "2b":
+        moved = {a for a, cs in snap.changes.items() if any(c.old_ad == entity_key for c in cs)}
+        return any(
+            it.account_id in moved
+            and it.mql is not None
+            and it.mql.ts > since
+            and (r := snap.routing.get(it.mql.mql_id)) is not None
+            and r.assigned_to != entity_key
+            for it in snap.items
+        )
+    return True  # generic: seven quiet days are enough
+
+
 def run_tick(conn: psycopg.Connection, as_of: datetime, *, deliver: bool = True) -> TickResult:
-    return TickResult()
+    as_of = as_of.astimezone(UTC)
+    result = TickResult()
+    with conn.transaction():
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (_LOCK,))
+        snap = load_snapshot(conn, as_of)
+        findings = evaluate_all(conn, as_of, snap)
+
+        groups: dict[tuple[str, str], list[Finding]] = defaultdict(list)
+        for f in findings:
+            groups[(f.cause_id, f.entity_key)].append(f)
+
+        episodes: dict[tuple[str, str], list[dict]] = defaultdict(list)
+        for r in conn.execute("SELECT * FROM incidents ORDER BY opened_at, incident_id"):
+            episodes[(r["cause_id"], r["entity_key"])].append(r)
+        taken = {r["incident_id"] for rows in episodes.values() for r in rows}
+        attached: dict[tuple[str, str], set[str]] = defaultdict(set)
+        for r in conn.execute(
+            "SELECT i.cause_id, i.entity_key, f.item_id FROM incident_findings f JOIN incidents i USING (incident_id)"
+        ):
+            attached[(r["cause_id"], r["entity_key"])].add(r["item_id"])
+
+        # Every incident still open, whether or not it has findings this tick (an old one can go quiet and resolve).
+        open_now = {
+            k: next((e for e in reversed(v) if e["resolved_at"] is None), None) for k, v in episodes.items()
+        }
+        for key in set(groups) | set(episodes):
+            cause_id, entity_key = key
+            fs = groups.get(key, [])
+            eps = episodes.get(key, [])
+            active = open_now.get(key)
+            fresh = [f for f in fs if f.item_id not in attached[key]]
+            if eps and eps[-1]["resolved_at"] is not None:
+                fresh = [f for f in fresh if f.found_at > eps[-1]["resolved_at"]]
+            generic = cause_id.startswith("generic")
+            if active:
+                if generic:
+                    fresh = [f for f in fresh if f.found_at > active["opened_at"] - GENERIC_WINDOW]
+                if fresh:
+                    _attach(conn, snap, active, fresh, as_of)
+                row = conn.execute(
+                    "SELECT * FROM incidents WHERE incident_id = %s", (active["incident_id"],)
+                ).fetchone()
+                if _auto_resolve(conn, snap, row, as_of):
+                    result.incidents_resolved += 1
+                    result.alerts_sent += _alert(conn, row["incident_id"], "resolved", as_of, deliver, None)
+                else:
+                    result.alerts_sent += _sla_breaches(conn, row, as_of, deliver)
+                continue
+            if generic:
+                fresh = [f for f in fresh if f.found_at > as_of - GENERIC_WINDOW]
+                if len(fresh) < GENERIC_MIN_FINDINGS:
+                    continue
+            if not fresh:
+                continue
+            result.incidents_opened += 1
+            iid = incident_id_for(cause_id, entity_key, taken)
+            taken.add(iid)
+            result.alerts_sent += _open(conn, snap, iid, cause_id, entity_key, fresh, as_of, deliver)
+    return result
+
+
+def _sla_breaches(conn: psycopg.Connection, row: dict, as_of: datetime, deliver: bool) -> int:
+    sent = 0
+    for which, hours, needed in (
+        ("ack", row["sla_ack_hours"], row["acknowledged_at"] is None),
+        ("resolve", row["sla_resolve_hours"], True),
+    ):
+        due = row["opened_at"] + timedelta(hours=hours)
+        if not needed or as_of <= due:
+            continue
+        seen = conn.execute(
+            "SELECT 1 FROM incident_events WHERE incident_id = %s AND kind = 'sla_breach' AND detail->>'which' = %s",
+            (row["incident_id"], which),
+        ).fetchone()
+        if seen:
+            continue
+        _event(
+            conn,
+            row["incident_id"],
+            as_of,
+            "sla_breach",
+            {"which": which, "due_at": due.isoformat(), "severity": row["severity"]},
+        )
+        sent += _alert(conn, row["incident_id"], "sla_breach", as_of, deliver, None)
+    return sent
+
+
+def _insert_findings(conn: psycopg.Connection, iid: str, fs: list[Finding]) -> None:
+    with conn.cursor() as cur:
+        cur.executemany(
+            "INSERT INTO incident_findings (incident_id, item_id, item_type, found_at, value_usd) "
+            "VALUES (%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
+            [(iid, f.item_id, f.item_type, f.found_at, f.value_usd) for f in fs],
+        )
+
+
+def _open(
+    conn,
+    snap: Snapshot,
+    iid: str,
+    cause_id: str,
+    entity_key: str,
+    fs: list[Finding],
+    as_of: datetime,
+    deliver: bool,
+) -> int:
+    fs = sorted(fs, key=lambda f: (f.found_at, f.item_id))
+    step = fs[0].step
+    value = sum(f.value_usd for f in fs)
+    first = fs[0].found_at
+    sev = severity_for(snap, cause_id, entity_key, value, first)
+    sla = sla_for(sev)
+    err = None
+    if cause_id == "3a":
+        n = snap.notifications.get(snap.by_id[fs[0].item_id].mql.mql_id)
+        err = n.error if n else None
+    title = title_for(cause_id, entity_key, step, err)
+    conn.execute(
+        """INSERT INTO incidents (incident_id, cause_id, entity_key, step, title, severity, opened_at,
+                                  sla_ack_hours, sla_resolve_hours)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (iid, cause_id, entity_key, step, title, sev, as_of, sla.ack_hours, sla.resolve_hours),
+    )
+    _insert_findings(conn, iid, fs)
+    _event(
+        conn,
+        iid,
+        as_of,
+        "detected",
+        {
+            "rule": "R-generic" if cause_id.startswith("generic") else f"R-{cause_id}",
+            "affected_count": len(fs),
+            "value_at_stake_usd": value,
+            "first_found_at": first.isoformat(),
+            "severity": sev,
+        },
+    )
+    bundle = _bundle(snap, iid, cause_id, step, entity_key, fs, value)
+    try:
+        diag = ensure_diagnosis(conn, bundle)
+        _event(
+            conn,
+            iid,
+            as_of,
+            "diagnosed",
+            {"source": diag.source, "model": diag.model, "confidence": diag.confidence},
+        )
+    except Exception:  # the pipeline never blocks on the model
+        log.exception("diagnosis failed for %s", iid)
+        diag = _template_diagnosis(title)
+        _event(
+            conn,
+            iid,
+            as_of,
+            "diagnosed",
+            {"source": "template", "error": "diagnosis step raised; see server log"},
+        )
+    return _alert(conn, iid, "opened", as_of, deliver, diag)
+
+
+def _attach(conn, snap: Snapshot, inc: dict, fs: list[Finding], as_of: datetime) -> None:
+    _insert_findings(conn, inc["incident_id"], fs)
+    agg = conn.execute(
+        "SELECT count(*) n, sum(value_usd) v, min(found_at) first FROM incident_findings WHERE incident_id = %s",
+        (inc["incident_id"],),
+    ).fetchone()
+    value = float(agg["v"] or 0)
+    sev = escalate(
+        inc["severity"], severity_for(snap, inc["cause_id"], inc["entity_key"], value, agg["first"])
+    )
+    detail = {"added": len(fs), "affected_count": agg["n"], "value_at_stake_usd": value}
+    if sev != inc["severity"]:
+        sla = sla_for(sev)
+        conn.execute(
+            "UPDATE incidents SET severity = %s, sla_ack_hours = %s, sla_resolve_hours = %s WHERE incident_id = %s",
+            (sev, sla.ack_hours, sla.resolve_hours, inc["incident_id"]),
+        )
+        detail["severity"] = {"from": inc["severity"], "to": sev}
+    _event(conn, inc["incident_id"], as_of, "updated", detail)
+
+
+def _auto_resolve(conn, snap: Snapshot, inc: dict, as_of: datetime) -> bool:
+    if inc["resolved_at"] is not None:
+        return False
+    last = conn.execute(
+        "SELECT max(found_at) m FROM incident_findings WHERE incident_id = %s AND found_at <= %s",
+        (inc["incident_id"], as_of),
+    ).fetchone()["m"]
+    if (
+        last is None
+        or as_of - last < QUIET_TO_RESOLVE
+        or not _recovered(snap, inc["cause_id"], inc["entity_key"], last)
+    ):
+        return False
+    conn.execute(
+        "UPDATE incidents SET resolved_at = %s, resolution_kind = 'auto' WHERE incident_id = %s",
+        (as_of, inc["incident_id"]),
+    )
+    _event(conn, inc["incident_id"], as_of, "resolved", {"kind": "auto", "last_finding_at": last.isoformat()})
+    return True

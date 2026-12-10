@@ -5,9 +5,25 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 
+from app.config import get_settings
 from app.main import app
 
 client = TestClient(app)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def backfilled():
+    """Run the real engine over the whole window once, without delivering anything.
+
+    This resets simulation state, so it only ever runs against a local or CI database.
+    """
+    if get_settings().app_env != "local":
+        pytest.skip("contract test resets sim state; run it with APP_ENV=local")
+    assert client.post("/api/sim/reset").status_code == 200
+    r = client.post("/api/sim/advance", json={"to": "2026-10-01T00:00:00Z", "deliver": False})
+    assert r.status_code == 200, r.text
+
+
 AS_OF = "2026-09-30T00:00:00Z"
 
 
@@ -23,7 +39,7 @@ AS_OF = "2026-09-30T00:00:00Z"
         "/api/weekly/2026-09-21/mqls",
         "/api/alerts",
         "/api/health/heartbeats",
-        f"/api/events/S01102?as_of={AS_OF}",
+        "/api/events/S01102?as_of=2026-09-30T23:59:59Z",
         f"/api/incidents/INC-3a-mql-emea?as_of={AS_OF}",
     ],
 )
@@ -32,9 +48,14 @@ def test_get_ok(path):
 
 
 def test_time_travel_filters_incidents():
-    early = client.get("/api/incidents?as_of=2026-07-01T00:00:00Z").json()
-    late = client.get(f"/api/incidents?as_of={AS_OF}").json()
-    assert early == [] and len(late) == 3
+    specific = {"1a", "2b", "3a"}
+
+    def causes(as_of):
+        rows = client.get(f"/api/incidents?as_of={as_of}").json()
+        return {r["cause_id"] for r in rows} & specific
+
+    assert causes("2026-07-30T00:00:00Z") == set()
+    assert causes("2026-09-30T23:59:59Z") == specific
 
 
 def test_post_endpoints():
