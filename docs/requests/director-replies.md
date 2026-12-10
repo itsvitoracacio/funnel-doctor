@@ -18,28 +18,36 @@ State of `dev`: S1 (data and simulator), S2 (detection), S3 (agent and delivery)
 - `bun run dev` showing a blank page on a hard load of `/` is low priority: the demo runs the production build on Vercel. S4 looks only if it takes under 15 minutes.
 - S3's branch has a merge of an older `dev`, so history is not linear. Accepted; no force-push anywhere.
 
-## Round 3: now
+## Round 3 results and round 3b
 
-State: S2's wiring (PR #16) and S5's health fix (PR #15) are merged into `dev`. The backfill gives 1a=48, 2b=28, 3a=61. Open incidents: none at 2026-07-01 and 2026-08-06; 1a at 08-07; 1a, 1a, 3a at 08-19; plus 2b, 2b at 09-02; six specific in total at 09-30, with no generic ones open. Two generic incidents on 2026-05-19 opened and resolved by 05-26 and stay in the history. Alerts: P1 alone on 08-07 (1a), 08-18 (3a) and 09-01 (2b NA-03); P2 as a batch of one on 08-11, 09-01 and 09-03; the only multi-incident batch is 2026-05-19.
+Done and verified: S2's wiring and S5's health fix are merged. S3's live run sent 3 threads of 3 Slack messages and 9 emails with real diagnoses and LangSmith traces. S4's local re-test passes SPEC 11 items 1, 2, 3 and 6. S5 backfilled the dev database (1a=48, 2b=28, 3a=61), running the merged code locally because Vercel stopped deploying.
 
-### S3
+Blocker: Vercel's Hobby plan rate-limited deployments on both projects ("retry in 24 hours"), so dev and prod keep the code they have. Prod runs `eb501b2` (engine and agent and delivery, without the round 2 wiring). Dev runs `2a6db24`. PR #19 (`dev` to `prod`) stays open until deploys work again, because a deploy rejected by the limit is not retried.
 
-Review S2's wiring as merged on `dev`. Run one live `advance` on a local database with real Slack and email following SPEC 11.4: dry history to 2026-08-06, then live to 2026-08-23. Expect 1a on 08-07 (alone), 1a contact form on 08-11 (a batch of one) and 3a on 08-18 (alone), plus SLA-breach follow-ups threaded under them. Report what arrived in Slack and email and what LangSmith shows. Vitor has approved the live run. Known limit from S2: an `sla_breach` event is committed before its alert goes out, so a crash between the two skips that alert; accepted.
+Decisions:
 
-### S4
-
-Re-test SPEC 11 items 1 to 3 and 6 on a local backfill with the Interceptor Test profile, at 2026-08-05, 08-10, 08-19 and 09-02 (values above). After the second `dev` to `prod` PR deploys, take the screenshots on the deployed dev URL. Report in a request file.
+- Fewer deployments from now on. Only `dev` and `prod` deploy; feature branches and docs-only commits do not (S5, below). Every session pushes less: one push per finished piece of work.
+- The deployed read side can lag the local code for a day. The demo data lives in the databases, so a backfill run locally with the merged code against the Neon database works with any deployed version.
+- Before any live demo run: `POST /api/sim/reset`, then the dry history to 2026-08-06. The dry-run rows from a backfill otherwise count as already sent and suppress the live alerts.
+- Dry backfills use `AGENT_MODE=stub` unless a real diagnosis is wanted (a live backfill takes about 20 minutes: run it in the background and never send a second `advance` while the first runs).
 
 ### S5
 
-Run the dev backfill with `deliver=false` once `dev` has deployed PR #16 (`GET /api/health` shows the new build), check 1a=48, 2b=28, 3a=61, then say whether prod should get the same backfill before the demo (default yes, with `deliver=false`). Vitor has approved both backfills. The watchdog email arrived or not is Vitor's check, not yours.
+1. Stop wasteful deploys. Set Vercel's ignored build step on both projects (project setting, so it takes effect without a deploy) so that only the `dev` and `prod` branches build, and say how you set it. Record it in `docs/ops.md`.
+2. Backfill the prod database the same way you did dev, locally with the merged `dev` code against the prod Neon URL, `deliver=false`, in the background. Vitor has approved it. Prod's deployed code differs from `dev` only in the alert wiring, which the backfill does not send.
+3. Record in `docs/ops.md` how to find out when the limit lifts and the exact steps to run once it does: merge PR #19 (the director does that), check `/api/health` on both for the new build, and run the checks again.
 
-### S1 and S2
+### S4
 
-Nothing. S2's detection and wiring are done; close both sessions. Reopen S2 only if the live run or the re-test finds a detection bug.
+1. Push your committed work (`4f6a625` and the round 3 report) in a PR into `dev`. Then stop your API and web servers.
+2. After the deploy limit lifts and `dev` is deployed, take the screenshots on the deployed dev URL and exercise play, advance, acknowledge and resolve on a reset dev database, then report in a request file.
 
-## Round 4: after round 3
+### S3, S1, S2
 
-- The director opens the second `dev` to `prod` PR, with Vitor's yes.
-- Vitor runs the live part of the demo on dev (SPEC 11.4) and checks Slack, the email and LangSmith.
-- Rehearsal against SPEC 11, items 1 to 6; README polish.
+Nothing. Sessions can close.
+
+## Round 4: after the limit lifts
+
+- Vitor says "merge PR #19"; the director merges it and checks both deploys.
+- S5 reruns the health checks; S4 takes the deployed screenshots.
+- Vitor runs the live part of the demo on dev (SPEC 11.4); rehearsal against SPEC 11, items 1 to 6; README polish.
