@@ -1,6 +1,7 @@
 "use client";
 
-import { useApi, useClock } from "@/lib/hooks";
+import { useApi, useClock, useQueryState } from "@/lib/hooks";
+import { Button } from "@/components/ui/button";
 import type { S } from "@/lib/api";
 import { fmtDt, usd } from "@/lib/time";
 import { L, Load, State, Title } from "@/components/bits";
@@ -9,12 +10,26 @@ import { SlaText } from "@/components/incident-strip";
 export default function Incidents() {
   const { asOf } = useClock();
   const q = useApi<S["IncidentSummary"][]>("/api/incidents", { as_of: asOf });
+  const qs = useQueryState();
+  const showResolved = qs.get("resolved") === "1";
   return (
     <>
       <Title sub="grouped by cause and entity; status is derived from the as-of time">incidents</Title>
       <Load q={q} empty="no incidents at this time" isEmpty={(d) => d.length === 0}>
-        {(d) => (
+        {(all) => {
+          const d = showResolved ? all : all.filter((i) => i.status !== "resolved");
+          const hidden = all.length - d.length;
+          return (
           <div className="overflow-x-auto">
+            <div className="mb-2 flex items-center gap-3 text-xs text-muted-foreground">
+              <span>{d.length} {showResolved ? "incidents" : "open or acknowledged"}</span>
+              {(hidden > 0 || showResolved) && (
+                <Button variant="ghost" size="xs" onClick={() => qs.set({ resolved: showResolved ? null : "1" })}>
+                  {showResolved ? "hide resolved" : `show ${hidden} resolved`}
+                </Button>
+              )}
+            </div>
+            {d.length === 0 && <div className="py-3 text-muted-foreground">– no open incidents at this time</div>}
             <table className="w-full min-w-[760px] text-left">
               <thead className="text-xs text-muted-foreground">
                 <tr>
@@ -51,7 +66,8 @@ export default function Incidents() {
               </tbody>
             </table>
           </div>
-        )}
+          );
+        }}
       </Load>
     </>
   );
