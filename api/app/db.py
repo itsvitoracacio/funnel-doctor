@@ -5,8 +5,10 @@ Neon note: use the *pooled* connection string (host contains "-pooler") in serve
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Annotated
 
 import psycopg
+from fastapi import Depends
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
@@ -41,3 +43,7 @@ def get_conn() -> Iterator[psycopg.Connection]:
     """FastAPI dependency."""
     with connection() as conn:
         yield conn
+
+
+Conn = Annotated[psycopg.Connection, Depends(get_conn)]
+"""Route parameter type: `def route(conn: Conn, ...)` injects a pooled connection, committed when the request ends."""
