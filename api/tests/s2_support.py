@@ -39,7 +39,7 @@ def tick_days(conn, start: datetime, end: datetime, *, deliver: bool = False):
     while d <= end:
         from app.engine.runner import run_tick
 
-        run_tick(conn, d, deliver=deliver)
+        run_tick(conn, d, deliver=deliver, commit=False)
         d += timedelta(days=1)
         n += 1
     return n
