@@ -100,7 +100,7 @@ def test_running_the_same_tick_twice_changes_nothing(world):
 
     before = fingerprint()
     for day in (eod(2026, 8, 19), eod(2026, 9, 2), END):
-        r = run_tick(world, day, deliver=False)
+        r = run_tick(world, day, deliver=False, commit=False)
         assert (r.incidents_opened, r.incidents_resolved, r.alerts_sent) == (0, 0, 0)
     assert fingerprint() == before
 
@@ -222,3 +222,11 @@ def test_naive_as_of_is_read_as_utc(client):
     b = client.get("/api/events", params={"as_of": "2026-08-07T00:00:00Z", "limit": 1}).json()["total"]
     assert a == b > 0
     assert datetime(2026, 8, 7, tzinfo=UTC)
+
+
+def test_generic_cause_filter_matches_only_the_first_failed_step(client, world):
+    r = client.get(
+        "/api/events", params={"as_of": END.isoformat(), "cause_id": "generic:status_updated", "limit": 200}
+    ).json()
+    assert r["total"] > 0 and {i["cause_id"] for i in r["items"]} == {"generic:status_updated"}
+    assert all(i["failed_step"] == "status_updated" for i in r["items"])

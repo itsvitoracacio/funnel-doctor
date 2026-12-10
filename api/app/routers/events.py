@@ -48,7 +48,7 @@ def list_events(
     conn: psycopg.Connection | None = CONN,
 ) -> EventsPage:
     # Newest first. `step` matches the first failed step; `cause_id` matches an input whose first failed step has
-    # that cause or that has any failed step with it (so the 3a filter lists all 61 alerts that bounced).
+    # that cause, never one that only has it later (generic:status_updated lists only inputs that stop there).
     if conn is None:
         items = mock.events(as_of or mock.FRONTIER, cause_id=cause_id, verdict=verdict)
         if step:
@@ -69,7 +69,7 @@ def list_events(
     if step:
         traces = [t for t in traces if t.failed_step == step]
     if cause_id:
-        traces = [t for t in traces if t.cause_id == cause_id or cause_id in t.failed_causes]
+        traces = [t for t in traces if t.cause_id == cause_id]
     if q:
         needle = q.lower()
         traces = [
