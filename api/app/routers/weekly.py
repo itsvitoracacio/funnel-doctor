@@ -29,7 +29,7 @@ w AS (
 
 SQL_REPORTED = """SELECT w.week_start, w.mqls_created AS created, w.mqls_worked AS worked
 FROM weekly_report w, sim_state s
-WHERE LEAST(w.week_start::timestamptz + interval '7 days', s.sim_end) <= :'as_of'::timestamptz
+WHERE LEAST(w.week_start::timestamptz + interval '7 days', s.sim_end - interval '1 second') <= :'as_of'::timestamptz
 ORDER BY 1"""
 
 SQL_RECOMPUTED = f"""WITH {_MQL_WINDOWS}
@@ -55,7 +55,7 @@ GROUP BY w.week_start ORDER BY 1"""
 
 DEFINITIONS: dict[str, str] = {
     "reported": (
-        "The team's own weekly_report, shown only once the week has ended (the last week ends with the data, at sim_end). "
+        "The team's own weekly_report, shown only once the week has ended (the last week ends with the data, at 23:59:59 on the last day). "
         "Not recomputed.\n\n" + SQL_REPORTED
     ),
     "recomputed": (

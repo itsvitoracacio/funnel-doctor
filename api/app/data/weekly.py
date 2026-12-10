@@ -27,6 +27,11 @@ def sim_end(conn: psycopg.Connection) -> datetime:
     return conn.execute("SELECT sim_end FROM sim_state WHERE id = 1").fetchone()["sim_end"]
 
 
+def data_end(conn: psycopg.Connection) -> datetime:
+    """The last moment of the replay (sim_end - 1 s = 23:59:59 of the last day): the final week ends here."""
+    return sim_end(conn) - timedelta(seconds=1)
+
+
 def weeks_as_of(conn: psycopg.Connection, as_of: datetime) -> list[datetime]:
     """Mondays from the first week of the replay up to the week containing min(as_of, sim_end)."""
     start = conn.execute("SELECT sim_start FROM sim_state WHERE id = 1").fetchone()["sim_start"]
@@ -47,7 +52,7 @@ def weekly_rows(conn: psycopg.Connection, as_of: datetime, *, audit: bool = Fals
     """
     as_of = as_of.astimezone(UTC)
     horizon = None if audit else as_of
-    end = sim_end(conn)
+    end = data_end(conn)
     mqls = mqls_as_of(conn, as_of)
     work = worked_as_of(conn, horizon, mqls=mqls)
     act = activity_as_of(conn, horizon, mqls=mqls)

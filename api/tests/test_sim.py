@@ -30,8 +30,8 @@ def test_starts_at_sim_start(clock_conn):  # noqa: F811
 
 def test_one_tick_per_day_and_counts(clock_conn, ticks):  # noqa: F811
     st, c = sim.advance(clock_conn, utc("2026-04-04T00:00:00Z"), deliver=True)
-    assert [t for t, _ in ticks] == [utc(f"2026-04-0{d}T00:00:00Z") for d in (2, 3, 4)]
-    assert st.frontier == utc("2026-04-04T00:00:00Z")
+    assert [t for t, _ in ticks] == [utc(f"2026-04-0{d}T23:59:59Z") for d in (1, 2, 3)]
+    assert st.frontier == utc("2026-04-03T23:59:59Z")
     assert (c.ticks_run, c.incidents_opened, c.alerts_sent) == (3, 3, 6)
     assert sim.get_state(clock_conn).frontier == st.frontier, "persisted"
 
@@ -42,28 +42,31 @@ def test_idempotent_and_never_goes_back(clock_conn, ticks):  # noqa: F811
     _, c = sim.advance(clock_conn, utc("2026-04-04T00:00:00Z"))
     assert c.ticks_run == 0 and len(ticks) == n
     st, c = sim.advance(clock_conn, utc("2026-04-02T00:00:00Z"))
-    assert c.ticks_run == 0 and st.frontier == utc("2026-04-04T00:00:00Z")
+    assert c.ticks_run == 0 and st.frontier == utc("2026-04-03T23:59:59Z")
 
 
-def test_partial_day_gets_a_final_tick_at_to(clock_conn, ticks):  # noqa: F811
+def test_every_tick_is_stamped_at_the_end_of_its_day(clock_conn, ticks):  # noqa: F811
     st, c = sim.advance(clock_conn, utc("2026-04-02T12:00:00Z"), deliver=False)
-    assert [t for t, _ in ticks] == [utc("2026-04-02T00:00:00Z"), utc("2026-04-02T12:00:00Z")]
+    assert [t for t, _ in ticks] == [utc("2026-04-01T23:59:59Z")], "the partial day 04-02 does not run yet"
     assert all(d is False for _, d in ticks)
-    assert st.frontier == utc("2026-04-02T12:00:00Z") and c.alerts_sent == 0
+    assert st.frontier == utc("2026-04-01T23:59:59Z") and c.alerts_sent == 0
+    sim.advance(clock_conn, utc("2026-04-02T23:59:59Z"))
+    assert ticks[-1][0] == utc("2026-04-02T23:59:59Z"), "a `to` on the tick moment includes that day"
 
 
 def test_clamped_to_sim_end(clock_conn, ticks):  # noqa: F811
     st, c = sim.advance(clock_conn, utc("2027-01-01T00:00:00Z"), deliver=False)
-    assert st.frontier == st.sim_end == utc("2026-10-01T00:00:00Z")
-    assert c.ticks_run == 183  # 2026-04-02 .. 2026-10-01
-    assert ticks[-1][0] == st.sim_end
+    assert st.sim_end == utc("2026-10-01T00:00:00Z")
+    assert st.frontier == utc("2026-09-30T23:59:59Z")
+    assert c.ticks_run == 183  # 2026-04-01 .. 2026-09-30
+    assert ticks[0][0] == utc("2026-04-01T23:59:59Z") and ticks[-1][0] == st.frontier
 
 
 def test_naive_datetime_is_utc(clock_conn, ticks):  # noqa: F811
     from datetime import datetime
 
-    st, _ = sim.advance(clock_conn, datetime(2026, 4, 2))
-    assert st.frontier == utc("2026-04-02T00:00:00Z")
+    st, _ = sim.advance(clock_conn, datetime(2026, 4, 3))
+    assert st.frontier == utc("2026-04-02T23:59:59Z")
 
 
 def test_failed_tick_keeps_the_last_good_frontier(clock_conn, monkeypatch):  # noqa: F811
@@ -78,16 +81,16 @@ def test_failed_tick_keeps_the_last_good_frontier(clock_conn, monkeypatch):  # n
     monkeypatch.setattr(runner, "run_tick", flaky)
     with pytest.raises(RuntimeError):
         sim.advance(clock_conn, utc("2026-04-10T00:00:00Z"))
-    assert sim.get_state(clock_conn).frontier == utc("2026-04-03T00:00:00Z")
+    assert sim.get_state(clock_conn).frontier == utc("2026-04-02T23:59:59Z")
     monkeypatch.setattr(runner, "run_tick", lambda c, t, *, deliver=True: TickResult())
     st, c = sim.advance(clock_conn, utc("2026-04-10T00:00:00Z"))
-    assert st.frontier == utc("2026-04-10T00:00:00Z") and c.ticks_run == 7
+    assert st.frontier == utc("2026-04-09T23:59:59Z") and c.ticks_run == 7
 
 
 def test_works_with_the_scaffold_stub(clock_conn):  # noqa: F811
     st, c = sim.advance(clock_conn, utc("2026-04-08T00:00:00Z"))  # real run_tick, still the stub
     assert (c.ticks_run, c.incidents_opened, c.incidents_resolved, c.alerts_sent) == (7, 0, 0, 0)
-    assert st.frontier == utc("2026-04-08T00:00:00Z")
+    assert st.frontier == utc("2026-04-07T23:59:59Z")
 
 
 def test_reset_empties_derived_tables_and_keeps_the_rest(clock_conn):  # noqa: F811
@@ -120,7 +123,7 @@ def test_reset_empties_derived_tables_and_keeps_the_rest(clock_conn):  # noqa: F
 
 def test_resolve_as_of_defaults_to_the_frontier(clock_conn, ticks):  # noqa: F811
     sim.advance(clock_conn, utc("2026-05-01T00:00:00Z"))
-    assert sim.resolve_as_of(clock_conn, None) == utc("2026-05-01T00:00:00Z")
+    assert sim.resolve_as_of(clock_conn, None) == utc("2026-04-30T23:59:59Z")
     assert sim.resolve_as_of(clock_conn, utc("2026-04-01T00:00:00Z") + timedelta(days=2)) == utc(
         "2026-04-03T00:00:00Z"
     )

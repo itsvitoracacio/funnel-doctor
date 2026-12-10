@@ -42,13 +42,19 @@ def resolve_as_of(conn: psycopg.Connection, as_of: datetime | None) -> datetime:
     return get_state(conn).frontier if as_of is None else _utc(as_of)
 
 
+def day_end(ts: datetime) -> datetime:
+    """`day_end(ts) -> datetime`. 23:59:59 UTC of the day containing `ts`: the moment a daily check "sees" that whole day."""
+    return ts.astimezone(UTC).replace(hour=23, minute=59, second=59, microsecond=0)
+
+
 def advance(conn: psycopg.Connection, to: datetime, deliver: bool = True) -> tuple[SimState, AdvanceCounts]:
     """`advance(conn, to, deliver=True) -> (SimState, AdvanceCounts)`.
 
-    Runs one tick per `tick_seconds` from the frontier toward `to` (clamped to sim_end), then a final tick at `to`
-    itself when it is not a whole number of ticks away, so the frontier ends exactly at `to`. A `to` at or before the
-    frontier does nothing: going back in time is a read filter (`as_of`), not a write. Calling it twice with the same
-    `to` is a no-op the second time. Concurrent callers serialize on the sim_state row lock.
+    One tick per day D, stamped D 23:59:59 UTC (the check of day D runs at the end of D), for every such moment after
+    the frontier and at or before `to` (clamped to sim_end). The frontier lands on the last tick run, so after any
+    advance it is a 23:59:59 moment (or sim_start on a fresh clock). A `to` before the next day-end runs nothing:
+    going back in time is a read filter (`as_of`), not a write. Calling it twice with the same `to` is a no-op the
+    second time. Concurrent callers serialize on the sim_state row lock.
     """
     to = _utc(to)
     counts = AdvanceCounts()
@@ -57,11 +63,12 @@ def advance(conn: psycopg.Connection, to: datetime, deliver: bool = True) -> tup
         st = conn.execute(
             "SELECT frontier, sim_end, tick_seconds FROM sim_state WHERE id = 1 FOR UPDATE"
         ).fetchone()
-        target = min(to, st["sim_end"])
-        if st["frontier"] >= target:
+        tick_at = day_end(st["frontier"])
+        if tick_at <= st["frontier"]:
+            tick_at += timedelta(days=1)
+        if tick_at > min(to, st["sim_end"]):
             conn.commit()
             break
-        tick_at = min(st["frontier"] + timedelta(seconds=st["tick_seconds"]), target)
         try:
             res = runner.run_tick(conn, tick_at, deliver=deliver)
             conn.execute("UPDATE sim_state SET frontier = %s, updated_at = now() WHERE id = 1", (tick_at,))
