@@ -1,0 +1,2469 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Funnel Doctor API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Health",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health/deep": {
+      "post": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Deep",
+        "operationId": "deep_api_health_deep_post",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "manual",
+              "title": "Source"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeepHealth"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health/heartbeats": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Heartbeats",
+        "operationId": "heartbeats_api_health_heartbeats_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Heartbeat"
+                  },
+                  "title": "Response Heartbeats Api Health Heartbeats Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sim": {
+      "get": {
+        "tags": [
+          "sim"
+        ],
+        "summary": "Get Sim",
+        "operationId": "get_sim_api_sim_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimState"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sim/advance": {
+      "post": {
+        "tags": [
+          "sim"
+        ],
+        "summary": "Advance",
+        "operationId": "advance_api_sim_advance_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdvanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvanceResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sim/reset": {
+      "post": {
+        "tags": [
+          "sim"
+        ],
+        "summary": "Reset",
+        "operationId": "reset_api_sim_reset_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimState"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "List Events",
+        "operationId": "list_events_api_events_get",
+        "parameters": [
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          },
+          {
+            "name": "verdict",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "healthy",
+                    "in_progress",
+                    "failed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Verdict"
+            }
+          },
+          {
+            "name": "step",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "capture",
+                    "mql_created",
+                    "routed",
+                    "notified",
+                    "sales_activity",
+                    "status_updated"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Step"
+            }
+          },
+          {
+            "name": "cause_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cause Id"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events/{item_id}": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Get Event",
+        "operationId": "get_event_api_events__item_id__get",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/incidents": {
+      "get": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "List Incidents",
+        "operationId": "list_incidents_api_incidents_get",
+        "parameters": [
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "open",
+                    "acknowledged",
+                    "resolved"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IncidentSummary"
+                  },
+                  "title": "Response List Incidents Api Incidents Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/incidents/{incident_id}": {
+      "get": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Get Incident",
+        "operationId": "get_incident_api_incidents__incident_id__get",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/incidents/{incident_id}/acknowledge": {
+      "post": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Acknowledge",
+        "operationId": "acknowledge_api_incidents__incident_id__acknowledge_post",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/IncidentAction"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/incidents/{incident_id}/resolve": {
+      "post": {
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Resolve",
+        "operationId": "resolve_api_incidents__incident_id__resolve_post",
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/IncidentAction"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/alerts": {
+      "get": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "List Alerts",
+        "operationId": "list_alerts_api_alerts_get",
+        "parameters": [
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          },
+          {
+            "name": "incident_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Incident Id"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Channel"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AlertDelivery"
+                  },
+                  "title": "Response List Alerts Api Alerts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/weekly": {
+      "get": {
+        "tags": [
+          "weekly"
+        ],
+        "summary": "Weekly",
+        "operationId": "weekly_api_weekly_get",
+        "parameters": [
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/weekly/verify": {
+      "get": {
+        "tags": [
+          "weekly"
+        ],
+        "summary": "Verify",
+        "operationId": "verify_api_weekly_verify_get",
+        "parameters": [
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WeeklyCheck"
+                  },
+                  "title": "Response Verify Api Weekly Verify Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/weekly/{week_start}/mqls": {
+      "get": {
+        "tags": [
+          "weekly"
+        ],
+        "summary": "Week Mqls",
+        "operationId": "week_mqls_api_weekly__week_start__mqls_get",
+        "parameters": [
+          {
+            "name": "week_start",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Week Start"
+            }
+          },
+          {
+            "name": "series",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "created",
+                "worked"
+              ],
+              "type": "string",
+              "default": "created",
+              "title": "Series"
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MqlRow"
+                  },
+                  "title": "Response Week Mqls Api Weekly  Week Start  Mqls Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AdvanceRequest": {
+        "properties": {
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "title": "To"
+          },
+          "deliver": {
+            "type": "boolean",
+            "title": "Deliver",
+            "description": "False = run detection but do not send alerts (backfill)",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "to"
+        ],
+        "title": "AdvanceRequest"
+      },
+      "AdvanceResult": {
+        "properties": {
+          "sim": {
+            "$ref": "#/components/schemas/SimState"
+          },
+          "ticks_run": {
+            "type": "integer",
+            "title": "Ticks Run"
+          },
+          "incidents_opened": {
+            "type": "integer",
+            "title": "Incidents Opened"
+          },
+          "incidents_resolved": {
+            "type": "integer",
+            "title": "Incidents Resolved"
+          },
+          "alerts_sent": {
+            "type": "integer",
+            "title": "Alerts Sent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sim",
+          "ticks_run",
+          "incidents_opened",
+          "incidents_resolved",
+          "alerts_sent"
+        ],
+        "title": "AdvanceResult"
+      },
+      "AlertDelivery": {
+        "properties": {
+          "delivery_id": {
+            "type": "integer",
+            "title": "Delivery Id"
+          },
+          "incident_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incident Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "opened",
+              "sla_breach",
+              "update",
+              "resolved",
+              "system"
+            ],
+            "title": "Kind"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "slack",
+              "email"
+            ],
+            "title": "Channel"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "virtual_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Virtual At"
+          },
+          "sent_at_real": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Sent At Real"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "failed",
+              "dry_run"
+            ],
+            "title": "Status"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "delivery_id",
+          "kind",
+          "channel",
+          "target",
+          "sent_at_real",
+          "status"
+        ],
+        "title": "AlertDelivery"
+      },
+      "DeepHealth": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "checks": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Checks"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "checks",
+          "recorded_at"
+        ],
+        "title": "DeepHealth"
+      },
+      "Diagnosis": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "description": "What went wrong, in one or two sentences"
+          },
+          "root_cause": {
+            "type": "string",
+            "title": "Root Cause"
+          },
+          "probable_solution": {
+            "type": "string",
+            "title": "Probable Solution"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "llm",
+              "template",
+              "cache"
+            ],
+            "title": "Source"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "trace_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Url",
+            "description": "LangSmith run URL"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "root_cause",
+          "probable_solution",
+          "source"
+        ],
+        "title": "Diagnosis"
+      },
+      "EventDetail": {
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "title": "Item Id",
+            "description": "submission_id for form submissions, mql_id for list imports"
+          },
+          "item_type": {
+            "type": "string",
+            "enum": [
+              "form_submission",
+              "list_import"
+            ],
+            "title": "Item Type"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "contact_id": {
+            "type": "string",
+            "title": "Contact Id"
+          },
+          "contact_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Email"
+          },
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "account_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Name"
+          },
+          "form_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Id"
+          },
+          "form_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Name"
+          },
+          "mql_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mql Id"
+          },
+          "assigned_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "P1",
+                  "P2"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "window_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window End"
+          },
+          "steps": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "ok",
+                "failed",
+                "pending",
+                "skipped"
+              ]
+            },
+            "propertyNames": {
+              "enum": [
+                "capture",
+                "mql_created",
+                "routed",
+                "notified",
+                "sales_activity",
+                "status_updated"
+              ]
+            },
+            "type": "object",
+            "title": "Steps"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "in_progress",
+              "failed"
+            ],
+            "title": "Verdict"
+          },
+          "failed_step": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "capture",
+                  "mql_created",
+                  "routed",
+                  "notified",
+                  "sales_activity",
+                  "status_updated"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Step"
+          },
+          "cause_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause Id"
+          },
+          "incident_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incident Id"
+          },
+          "steps_detail": {
+            "items": {
+              "$ref": "#/components/schemas/StepResult"
+            },
+            "type": "array",
+            "title": "Steps Detail"
+          },
+          "incident": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IncidentSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "item_type",
+          "timestamp",
+          "contact_id",
+          "steps",
+          "verdict",
+          "steps_detail"
+        ],
+        "title": "EventDetail"
+      },
+      "EventSummary": {
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "title": "Item Id",
+            "description": "submission_id for form submissions, mql_id for list imports"
+          },
+          "item_type": {
+            "type": "string",
+            "enum": [
+              "form_submission",
+              "list_import"
+            ],
+            "title": "Item Type"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "contact_id": {
+            "type": "string",
+            "title": "Contact Id"
+          },
+          "contact_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Email"
+          },
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "account_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Name"
+          },
+          "form_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Id"
+          },
+          "form_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Name"
+          },
+          "mql_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mql Id"
+          },
+          "assigned_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "P1",
+                  "P2"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "window_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window End"
+          },
+          "steps": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "ok",
+                "failed",
+                "pending",
+                "skipped"
+              ]
+            },
+            "propertyNames": {
+              "enum": [
+                "capture",
+                "mql_created",
+                "routed",
+                "notified",
+                "sales_activity",
+                "status_updated"
+              ]
+            },
+            "type": "object",
+            "title": "Steps"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "in_progress",
+              "failed"
+            ],
+            "title": "Verdict"
+          },
+          "failed_step": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "capture",
+                  "mql_created",
+                  "routed",
+                  "notified",
+                  "sales_activity",
+                  "status_updated"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Step"
+          },
+          "cause_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause Id"
+          },
+          "incident_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incident Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "item_type",
+          "timestamp",
+          "contact_id",
+          "steps",
+          "verdict"
+        ],
+        "title": "EventSummary"
+      },
+      "EventsPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EventSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "EventsPage"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Health": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "env": {
+            "type": "string",
+            "title": "Env"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "env",
+          "version"
+        ],
+        "title": "Health"
+      },
+      "Heartbeat": {
+        "properties": {
+          "heartbeat_id": {
+            "type": "integer",
+            "title": "Heartbeat Id"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recorded At"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "checks": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Checks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "heartbeat_id",
+          "recorded_at",
+          "source",
+          "ok",
+          "checks"
+        ],
+        "title": "Heartbeat"
+      },
+      "IncidentAction": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "title": "IncidentAction"
+      },
+      "IncidentDetail": {
+        "properties": {
+          "incident_id": {
+            "type": "string",
+            "title": "Incident Id"
+          },
+          "cause_id": {
+            "type": "string",
+            "title": "Cause Id"
+          },
+          "entity_key": {
+            "type": "string",
+            "title": "Entity Key"
+          },
+          "step": {
+            "type": "string",
+            "enum": [
+              "capture",
+              "mql_created",
+              "routed",
+              "notified",
+              "sales_activity",
+              "status_updated"
+            ],
+            "title": "Step"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium"
+            ],
+            "title": "Severity"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "acknowledged",
+              "resolved"
+            ],
+            "title": "Status"
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Opened At"
+          },
+          "acknowledged_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledged At"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
+          "affected_count": {
+            "type": "integer",
+            "title": "Affected Count",
+            "description": "Findings with found_at <= as_of"
+          },
+          "value_at_stake_usd": {
+            "type": "number",
+            "title": "Value At Stake Usd"
+          },
+          "sla": {
+            "$ref": "#/components/schemas/SlaStatus"
+          },
+          "diagnosis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Diagnosis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sample_items": {
+            "items": {
+              "$ref": "#/components/schemas/EventSummary"
+            },
+            "type": "array",
+            "title": "Sample Items",
+            "description": "Up to 10 affected items",
+            "default": []
+          },
+          "deliveries": {
+            "items": {
+              "$ref": "#/components/schemas/AlertDelivery"
+            },
+            "type": "array",
+            "title": "Deliveries",
+            "default": []
+          },
+          "timeline": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineEntry"
+            },
+            "type": "array",
+            "title": "Timeline",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "incident_id",
+          "cause_id",
+          "entity_key",
+          "step",
+          "title",
+          "severity",
+          "status",
+          "opened_at",
+          "affected_count",
+          "value_at_stake_usd",
+          "sla"
+        ],
+        "title": "IncidentDetail"
+      },
+      "IncidentSummary": {
+        "properties": {
+          "incident_id": {
+            "type": "string",
+            "title": "Incident Id"
+          },
+          "cause_id": {
+            "type": "string",
+            "title": "Cause Id"
+          },
+          "entity_key": {
+            "type": "string",
+            "title": "Entity Key"
+          },
+          "step": {
+            "type": "string",
+            "enum": [
+              "capture",
+              "mql_created",
+              "routed",
+              "notified",
+              "sales_activity",
+              "status_updated"
+            ],
+            "title": "Step"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium"
+            ],
+            "title": "Severity"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "acknowledged",
+              "resolved"
+            ],
+            "title": "Status"
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Opened At"
+          },
+          "acknowledged_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledged At"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
+          "affected_count": {
+            "type": "integer",
+            "title": "Affected Count",
+            "description": "Findings with found_at <= as_of"
+          },
+          "value_at_stake_usd": {
+            "type": "number",
+            "title": "Value At Stake Usd"
+          },
+          "sla": {
+            "$ref": "#/components/schemas/SlaStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "incident_id",
+          "cause_id",
+          "entity_key",
+          "step",
+          "title",
+          "severity",
+          "status",
+          "opened_at",
+          "affected_count",
+          "value_at_stake_usd",
+          "sla"
+        ],
+        "title": "IncidentSummary"
+      },
+      "Lookup": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Short label, e.g. 'team: is the owner active?'"
+          },
+          "source_table": {
+            "type": "string",
+            "title": "Source Table"
+          },
+          "query": {
+            "type": "string",
+            "title": "Query",
+            "description": "Human-readable filter, e.g. \"team WHERE user_id = 'AD-NA-02'\""
+          },
+          "result": {
+            "title": "Result",
+            "description": "Rows or a scalar, JSON-serialisable"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "As-of caveat or interpretation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "source_table",
+          "query",
+          "result"
+        ],
+        "title": "Lookup",
+        "description": "One database lookup the system made to decide a step. Shown in the event detail view."
+      },
+      "MqlRow": {
+        "properties": {
+          "mql_id": {
+            "type": "string",
+            "title": "Mql Id"
+          },
+          "mql_timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Mql Timestamp"
+          },
+          "contact_id": {
+            "type": "string",
+            "title": "Contact Id"
+          },
+          "form_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Id"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "P1",
+              "P2"
+            ],
+            "title": "Priority"
+          },
+          "window_end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Window End"
+          },
+          "worked": {
+            "type": "boolean",
+            "title": "Worked"
+          },
+          "worked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worked At"
+          },
+          "changed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mql_id",
+          "mql_timestamp",
+          "contact_id",
+          "form_id",
+          "priority",
+          "window_end",
+          "worked"
+        ],
+        "title": "MqlRow"
+      },
+      "SimState": {
+        "properties": {
+          "sim_start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Sim Start"
+          },
+          "sim_end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Sim End"
+          },
+          "frontier": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Frontier",
+            "description": "Furthest virtual time processed. Alerts go out only up to here."
+          },
+          "tick_seconds": {
+            "type": "integer",
+            "title": "Tick Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sim_start",
+          "sim_end",
+          "frontier",
+          "tick_seconds"
+        ],
+        "title": "SimState"
+      },
+      "SlaStatus": {
+        "properties": {
+          "ack_due_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ack Due At"
+          },
+          "resolve_due_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Resolve Due At"
+          },
+          "ack_breached": {
+            "type": "boolean",
+            "title": "Ack Breached"
+          },
+          "resolve_breached": {
+            "type": "boolean",
+            "title": "Resolve Breached"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ack_due_at",
+          "resolve_due_at",
+          "ack_breached",
+          "resolve_breached"
+        ],
+        "title": "SlaStatus"
+      },
+      "StepResult": {
+        "properties": {
+          "step": {
+            "type": "string",
+            "enum": [
+              "capture",
+              "mql_created",
+              "routed",
+              "notified",
+              "sales_activity",
+              "status_updated"
+            ],
+            "title": "Step"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "failed",
+              "pending",
+              "skipped"
+            ],
+            "title": "Status"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "expected": {
+            "type": "string",
+            "title": "Expected",
+            "description": "What should have happened at this step"
+          },
+          "observed": {
+            "type": "string",
+            "title": "Observed",
+            "description": "What did happen"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Why it failed, or why it is pending or skipped"
+          },
+          "cause_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause Id"
+          },
+          "lookups": {
+            "items": {
+              "$ref": "#/components/schemas/Lookup"
+            },
+            "type": "array",
+            "title": "Lookups",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "step",
+          "label",
+          "status",
+          "expected",
+          "observed"
+        ],
+        "title": "StepResult"
+      },
+      "TimelineEntry": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "detail": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Detail",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "kind"
+        ],
+        "title": "TimelineEntry"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "WeekCounts": {
+        "properties": {
+          "created": {
+            "type": "integer",
+            "title": "Created"
+          },
+          "worked": {
+            "type": "integer",
+            "title": "Worked"
+          },
+          "worked_pct": {
+            "type": "number",
+            "title": "Worked Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "created",
+          "worked",
+          "worked_pct"
+        ],
+        "title": "WeekCounts"
+      },
+      "WeeklyCheck": {
+        "properties": {
+          "week_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Week Start"
+          },
+          "metric": {
+            "type": "string",
+            "enum": [
+              "created",
+              "worked"
+            ],
+            "title": "Metric"
+          },
+          "reported": {
+            "type": "integer",
+            "title": "Reported"
+          },
+          "recomputed": {
+            "type": "integer",
+            "title": "Recomputed"
+          },
+          "diff": {
+            "type": "integer",
+            "title": "Diff"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "week_start",
+          "metric",
+          "reported",
+          "recomputed",
+          "diff",
+          "ok"
+        ],
+        "title": "WeeklyCheck"
+      },
+      "WeeklyPoint": {
+        "properties": {
+          "week_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Week Start",
+            "description": "Monday, UTC"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "final",
+              "window_open"
+            ],
+            "title": "Status",
+            "description": "window_open: some MQLs of this week are still inside their response window at as_of"
+          },
+          "reported": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeekCounts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "weekly_report as the team runs it; null until the week has ended"
+          },
+          "recomputed": {
+            "$ref": "#/components/schemas/WeekCounts",
+            "description": "Rebuilt from raw tables with the stated rule"
+          },
+          "corrected": {
+            "$ref": "#/components/schemas/WeekCounts",
+            "description": "Recomputed + never-MQL v2 submissions (1a) in created + work-logged-not-updated (5) in worked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "week_start",
+          "status",
+          "recomputed",
+          "corrected"
+        ],
+        "title": "WeeklyPoint"
+      },
+      "WeeklyReport": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/WeeklyPoint"
+            },
+            "type": "array",
+            "title": "Points"
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "points"
+        ],
+        "title": "WeeklyReport"
+      }
+    }
+  }
+}
