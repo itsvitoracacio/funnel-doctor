@@ -4,11 +4,10 @@ In order. The director updates this file each round.
 
 ## Now
 
-- [x] Neon passwords rotated and `~/.config/funnel-doctor/secrets.env` updated (values stay unquoted).
-- [x] Vercel Authentication is off on both projects.
-- [x] Interceptor is loaded in the Chrome profile "Interceptor Test", and Chrome is running with it open.
-- [ ] Send S1, S3, S4 and S5 the same message: "Rebase on `dev`, then read your section of `docs/requests/director-replies.md` and do round 1." That message also covers S5's Vercel env rerun and S4's go-ahead.
-- [ ] Open a new S2 session only when the director says S3 has merged.
+- [x] Neon passwords rotated; Vercel Authentication off; Interceptor connected.
+- [ ] Tell me "merge to prod" once you read the dev to prod PR (I open it and wait for you).
+- [ ] Open a new S2 session in `funnel-doctor-s2-detection` and send: "You are session S2, round 2, of Funnel Doctor. Create branch `feat/s2-wiring` from `origin/dev`, read `CLAUDE.md`, `docs/SPEC.md` and your section of `docs/requests/director-replies.md`, then do round 2."
+- [ ] Send S3, S4 and S5 the same message: "Update from `dev`, then read your section of `docs/requests/director-replies.md` and do round 2." S5 waits by itself until prod has the merge.
 
 ## Before the demo
 
