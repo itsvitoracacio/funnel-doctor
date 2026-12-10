@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 import re
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 import psycopg
@@ -23,7 +23,7 @@ from psycopg.types.json import Jsonb
 
 from app.agent.interface import AlertKind, EvidenceBundle
 from app.agent.service import ensure_diagnosis, latest_diagnosis
-from app.delivery.service import dispatch
+from app.delivery.service import dispatch, dispatch_batch
 from app.engine.read import incident_detail
 from app.engine.rules import evaluate_all
 from app.engine.severity import escalate, severity_for, sla_for, title_for
@@ -34,7 +34,7 @@ from app.schemas import Diagnosis
 
 log = logging.getLogger(__name__)
 
-GENERIC_MIN_FINDINGS = 3
+GENERIC_MIN_FINDINGS = 15
 GENERIC_WINDOW = timedelta(days=7)
 QUIET_TO_RESOLVE = timedelta(days=7)
 CHANGELOG_BEFORE = timedelta(days=14)
@@ -47,6 +47,21 @@ class TickResult:
     incidents_opened: int = 0
     incidents_resolved: int = 0
     alerts_sent: int = 0
+
+
+@dataclass
+class _Opened:
+    incident_id: str
+    priority: str  # P1 when any finding is a P1 item (demo or partner form), else P2
+    diag: Diagnosis
+
+
+@dataclass
+class _Pending:
+    """Alerts decided during the tick. They go out after the state is committed, one commit per dispatch."""
+
+    opened: list[_Opened] = field(default_factory=list)
+    followups: list[tuple[str, AlertKind]] = field(default_factory=list)
 
 
 def _slug(s: str) -> str:
@@ -82,31 +97,7 @@ def _template_diagnosis(title: str) -> Diagnosis:
     )
 
 
-def _alert(
-    conn: psycopg.Connection,
-    incident_id: str,
-    kind: AlertKind,
-    as_of: datetime,
-    deliver: bool,
-    diag: Diagnosis | None,
-) -> int:
-    """Dispatch one alert and put each attempt on the timeline. Returns how many went out for real."""
-    try:
-        diag = diag or latest_diagnosis(conn, incident_id)
-        detail = incident_detail(conn, incident_id, as_of, diagnosis=diag)
-        deliveries = dispatch(
-            conn, detail, diag or _template_diagnosis(detail.title), kind, as_of, deliver=deliver
-        )
-    except Exception:  # an alert problem must never stop detection
-        log.exception("dispatch failed for %s (%s)", incident_id, kind)
-        _event(
-            conn,
-            incident_id,
-            as_of,
-            "alert_failed",
-            {"kind": kind, "error": "dispatch raised; see server log"},
-        )
-        return 0
+def _record_deliveries(conn, incident_id: str, kind: AlertKind, as_of: datetime, deliveries) -> int:
     sent = 0
     for d in deliveries:
         ok = d.status in ("sent", "dry_run")
@@ -118,6 +109,57 @@ def _alert(
             {"kind": kind, "channel": d.channel, "target": d.target, "status": d.status, "error": d.error},
         )
         sent += d.status == "sent"
+    return sent
+
+
+def _alert_failed(conn, incident_id: str, kind: AlertKind, as_of: datetime) -> None:
+    _event(
+        conn, incident_id, as_of, "alert_failed", {"kind": kind, "error": "dispatch raised; see server log"}
+    )
+
+
+def _alert(
+    conn: psycopg.Connection,
+    incident_id: str,
+    kind: AlertKind,
+    as_of: datetime,
+    deliver: bool,
+    diag: Diagnosis | None,
+) -> int:
+    """Dispatch one alert and put each attempt on the timeline. Returns how many went out for real."""
+    try:
+        with conn.transaction():  # a savepoint: a failed dispatch must not poison the tick's transaction
+            diag = diag or latest_diagnosis(conn, incident_id)
+            detail = incident_detail(conn, incident_id, as_of, diagnosis=diag)
+            deliveries = dispatch(
+                conn, detail, diag or _template_diagnosis(detail.title), kind, as_of, deliver=deliver
+            )
+    except Exception:  # an alert problem must never stop detection
+        log.exception("dispatch failed for %s (%s)", incident_id, kind)
+        _alert_failed(conn, incident_id, kind, as_of)
+        return 0
+    return _record_deliveries(conn, incident_id, kind, as_of, deliveries)
+
+
+def _alert_batch(conn: psycopg.Connection, batch: list[_Opened], as_of: datetime, deliver: bool) -> int:
+    """One grouped `opened` alert for the P2 incidents that opened on this tick."""
+    try:
+        with conn.transaction():
+            items = []
+            for o in batch:
+                detail = incident_detail(conn, o.incident_id, as_of, diagnosis=o.diag)
+                items.append((detail, o.diag))
+            deliveries = dispatch_batch(conn, items, as_of, deliver=deliver)
+    except Exception:
+        log.exception("batch dispatch failed for %s", [o.incident_id for o in batch])
+        for o in batch:
+            _alert_failed(conn, o.incident_id, "opened", as_of)
+        return 0
+    sent = 0
+    for o in batch:
+        sent += _record_deliveries(
+            conn, o.incident_id, "opened", as_of, [d for d in deliveries if d.incident_id == o.incident_id]
+        )
     return sent
 
 
@@ -194,70 +236,94 @@ def _recovered(snap: Snapshot, cause_id: str, entity_key: str, since: datetime) 
     return True  # generic: seven quiet days are enough
 
 
-def run_tick(conn: psycopg.Connection, as_of: datetime, *, deliver: bool = True) -> TickResult:
+def run_tick(
+    conn: psycopg.Connection, as_of: datetime, *, deliver: bool = True, commit: bool = True
+) -> TickResult:
+    """Detect, then alert. With `commit=True` (the default) the detection state is committed before the first
+    alert and again after every `dispatch` and `dispatch_batch`, so a later failure cannot roll back a delivery
+    row for a message that already went out. Tests that must roll back pass `commit=False`."""
     as_of = as_of.astimezone(UTC)
     result = TickResult()
-    with conn.transaction():
-        conn.execute("SELECT pg_advisory_xact_lock(%s)", (_LOCK,))
-        snap = load_snapshot(conn, as_of)
-        findings = evaluate_all(conn, as_of, snap)
+    pending = _Pending()
 
-        groups: dict[tuple[str, str], list[Finding]] = defaultdict(list)
-        for f in findings:
-            groups[(f.cause_id, f.entity_key)].append(f)
+    def checkpoint() -> None:
+        if commit:
+            conn.commit()
+            conn.execute("SELECT pg_advisory_xact_lock(%s)", (_LOCK,))  # the commit released it
 
-        episodes: dict[tuple[str, str], list[dict]] = defaultdict(list)
-        for r in conn.execute("SELECT * FROM incidents ORDER BY opened_at, incident_id"):
-            episodes[(r["cause_id"], r["entity_key"])].append(r)
-        taken = {r["incident_id"] for rows in episodes.values() for r in rows}
-        attached: dict[tuple[str, str], set[str]] = defaultdict(set)
-        for r in conn.execute(
-            "SELECT i.cause_id, i.entity_key, f.item_id FROM incident_findings f JOIN incidents i USING (incident_id)"
-        ):
-            attached[(r["cause_id"], r["entity_key"])].add(r["item_id"])
+    conn.execute("SELECT pg_advisory_xact_lock(%s)", (_LOCK,))
+    snap = load_snapshot(conn, as_of)
+    findings = evaluate_all(conn, as_of, snap)
 
-        # Every incident still open, whether or not it has findings this tick (an old one can go quiet and resolve).
-        open_now = {
-            k: next((e for e in reversed(v) if e["resolved_at"] is None), None) for k, v in episodes.items()
-        }
-        for key in set(groups) | set(episodes):
-            cause_id, entity_key = key
-            fs = groups.get(key, [])
-            eps = episodes.get(key, [])
-            active = open_now.get(key)
-            fresh = [f for f in fs if f.item_id not in attached[key]]
-            if eps and eps[-1]["resolved_at"] is not None:
-                fresh = [f for f in fresh if f.found_at > eps[-1]["resolved_at"]]
-            generic = cause_id.startswith("generic")
-            if active:
-                if generic:
-                    fresh = [f for f in fresh if f.found_at > active["opened_at"] - GENERIC_WINDOW]
-                if fresh:
-                    _attach(conn, snap, active, fresh, as_of)
-                row = conn.execute(
-                    "SELECT * FROM incidents WHERE incident_id = %s", (active["incident_id"],)
-                ).fetchone()
-                if _auto_resolve(conn, snap, row, as_of):
-                    result.incidents_resolved += 1
-                    result.alerts_sent += _alert(conn, row["incident_id"], "resolved", as_of, deliver, None)
-                else:
-                    result.alerts_sent += _sla_breaches(conn, row, as_of, deliver)
-                continue
+    groups: dict[tuple[str, str], list[Finding]] = defaultdict(list)
+    for f in findings:
+        groups[(f.cause_id, f.entity_key)].append(f)
+
+    episodes: dict[tuple[str, str], list[dict]] = defaultdict(list)
+    for r in conn.execute("SELECT * FROM incidents ORDER BY opened_at, incident_id"):
+        episodes[(r["cause_id"], r["entity_key"])].append(r)
+    taken = {r["incident_id"] for rows in episodes.values() for r in rows}
+    attached: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for r in conn.execute(
+        "SELECT i.cause_id, i.entity_key, f.item_id FROM incident_findings f JOIN incidents i USING (incident_id)"
+    ):
+        attached[(r["cause_id"], r["entity_key"])].add(r["item_id"])
+
+    # Every incident still open, whether or not it has findings this tick (an old one can go quiet and resolve).
+    open_now = {
+        k: next((e for e in reversed(v) if e["resolved_at"] is None), None) for k, v in episodes.items()
+    }
+    for key in set(groups) | set(episodes):
+        cause_id, entity_key = key
+        fs = groups.get(key, [])
+        eps = episodes.get(key, [])
+        active = open_now.get(key)
+        fresh = [f for f in fs if f.item_id not in attached[key]]
+        if eps and eps[-1]["resolved_at"] is not None:
+            fresh = [f for f in fresh if f.found_at > eps[-1]["resolved_at"]]
+        generic = cause_id.startswith("generic")
+        if active:
             if generic:
-                fresh = [f for f in fresh if f.found_at > as_of - GENERIC_WINDOW]
-                if len(fresh) < GENERIC_MIN_FINDINGS:
-                    continue
-            if not fresh:
+                fresh = [f for f in fresh if f.found_at > active["opened_at"] - GENERIC_WINDOW]
+            if fresh:
+                _attach(conn, snap, active, fresh, as_of)
+            row = conn.execute(
+                "SELECT * FROM incidents WHERE incident_id = %s", (active["incident_id"],)
+            ).fetchone()
+            if _auto_resolve(conn, snap, row, as_of):
+                result.incidents_resolved += 1
+                pending.followups.append((row["incident_id"], "resolved"))
+            else:
+                pending.followups += _sla_breaches(conn, row, as_of)
+            continue
+        if generic:
+            fresh = [f for f in fresh if f.found_at > as_of - GENERIC_WINDOW]
+            if len(fresh) < GENERIC_MIN_FINDINGS:
                 continue
-            result.incidents_opened += 1
-            iid = incident_id_for(cause_id, entity_key, taken)
-            taken.add(iid)
-            result.alerts_sent += _open(conn, snap, iid, cause_id, entity_key, fresh, as_of, deliver)
+        if not fresh:
+            continue
+        result.incidents_opened += 1
+        iid = incident_id_for(cause_id, entity_key, taken)
+        taken.add(iid)
+        pending.opened.append(_open(conn, snap, iid, cause_id, entity_key, fresh, as_of))
+    checkpoint()  # the incidents and their diagnoses are durable before anything is sent
+
+    p1 = [o for o in pending.opened if o.priority == "P1"]
+    p2 = [o for o in pending.opened if o.priority != "P1"]
+    for o in p1:  # P1 alerts go one by one
+        result.alerts_sent += _alert(conn, o.incident_id, "opened", as_of, deliver, o.diag)
+        checkpoint()
+    if p2:  # the tick's P2 incidents share one grouped alert
+        result.alerts_sent += _alert_batch(conn, p2, as_of, deliver)
+        checkpoint()
+    for iid, kind in pending.followups:  # SLA breaches and resolutions stay per incident
+        result.alerts_sent += _alert(conn, iid, kind, as_of, deliver, None)
+        checkpoint()
     return result
 
 
-def _sla_breaches(conn: psycopg.Connection, row: dict, as_of: datetime, deliver: bool) -> int:
-    sent = 0
+def _sla_breaches(conn: psycopg.Connection, row: dict, as_of: datetime) -> list[tuple[str, AlertKind]]:
+    out: list[tuple[str, AlertKind]] = []
     for which, hours, needed in (
         ("ack", row["sla_ack_hours"], row["acknowledged_at"] is None),
         ("resolve", row["sla_resolve_hours"], True),
@@ -278,8 +344,8 @@ def _sla_breaches(conn: psycopg.Connection, row: dict, as_of: datetime, deliver:
             "sla_breach",
             {"which": which, "due_at": due.isoformat(), "severity": row["severity"]},
         )
-        sent += _alert(conn, row["incident_id"], "sla_breach", as_of, deliver, None)
-    return sent
+        out.append((row["incident_id"], "sla_breach"))
+    return out
 
 
 def _insert_findings(conn: psycopg.Connection, iid: str, fs: list[Finding]) -> None:
@@ -299,8 +365,7 @@ def _open(
     entity_key: str,
     fs: list[Finding],
     as_of: datetime,
-    deliver: bool,
-) -> int:
+) -> _Opened:
     fs = sorted(fs, key=lambda f: (f.found_at, f.item_id))
     step = fs[0].step
     value = sum(f.value_usd for f in fs)
@@ -352,7 +417,8 @@ def _open(
             "diagnosed",
             {"source": "template", "error": "diagnosis step raised; see server log"},
         )
-    return _alert(conn, iid, "opened", as_of, deliver, diag)
+    priority = "P1" if any(snap.by_id[f.item_id].priority == "P1" for f in fs) else "P2"
+    return _Opened(iid, priority, diag)
 
 
 def _attach(conn, snap: Snapshot, inc: dict, fs: list[Finding], as_of: datetime) -> None:
