@@ -65,12 +65,14 @@ def _act(conn: psycopg.Connection | None, fn, *args) -> Proposal:
 
 @router.post("/proposals/{proposal_id}/approve", response_model=Proposal)
 def approve(proposal_id: str, body: ProposalDecision, conn: psycopg.Connection | None = CONN) -> Proposal:
-    return _act(conn, lambda c: loop.approve(c, proposal_id, body.actor, read.frontier(c)))
+    return _act(conn, lambda c: loop.approve(c, proposal_id, body.actor, read.frontier(c), body.part))
 
 
 @router.post("/proposals/{proposal_id}/reject", response_model=Proposal)
 def reject(proposal_id: str, body: ProposalDecision, conn: psycopg.Connection | None = CONN) -> Proposal:
-    return _act(conn, lambda c: loop.reject(c, proposal_id, body.actor, body.reason, read.frontier(c)))
+    return _act(
+        conn, lambda c: loop.reject(c, proposal_id, body.actor, body.reason, read.frontier(c), body.part)
+    )
 
 
 @router.post("/proposals/{proposal_id}/confirm", response_model=Proposal)

@@ -13,7 +13,7 @@ from app import mock
 from app.config import get_settings
 from app.constants import SIM_END, SIM_START
 from app.db import get_conn
-from app.engine.read import frontier, incident_for, incident_index, incident_summary
+from app.engine.read import frontier, incident_for, incident_ids_for, incident_index, incident_summary
 from app.pipeline.source import load_snapshot
 from app.pipeline.trace import check_results, describe_steps, to_summary, trace_all
 from app.schemas import ActivitySeries, DailyActivity, EventDetail, EventsPage, Step, Verdict
@@ -88,7 +88,7 @@ def list_events(
     page = traces[offset : offset + limit]
     index = incident_index(conn, at)
     return EventsPage(
-        items=[to_summary(t, incident_for(t, index)) for t in page],
+        items=[to_summary(t, incident_for(t, index), incident_ids_for(t, index)) for t in page],
         total=len(traces),
         offset=offset,
         limit=limit,
@@ -155,9 +155,10 @@ def get_event(
             )
         d = None
         if t is not None:
-            iid = incident_for(t, incident_index(conn, at))
+            idx = incident_index(conn, at)
+            iid = incident_for(t, idx)
             d = EventDetail(
-                **to_summary(t, iid).model_dump(),
+                **to_summary(t, iid, incident_ids_for(t, idx)).model_dump(),
                 steps_detail=describe_steps(snap, t),
                 check_results=check_results(snap, t),
                 incident=incident_summary(conn, iid, at) if iid else None,

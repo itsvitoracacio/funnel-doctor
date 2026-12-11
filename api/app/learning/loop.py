@@ -340,25 +340,57 @@ def _row(conn, proposal_id: str) -> dict:
     return r
 
 
-def approve(conn, proposal_id: str, actor: str, at: datetime) -> Proposal:
+def _parts(part: str | None) -> tuple[str, ...]:
+    if part is None:
+        return store.PARTS
+    if part not in store.PARTS:
+        raise LoopError(422, f"unknown part {part!r}")
+    return (part,)
+
+
+def _decide(conn, r: dict, parts: tuple[str, ...], verdict: str, who: str, at: datetime, reason: str | None):
+    """Record the verdict on each named part (all must still be waiting) and refresh the row columns."""
+    body = r["body"]
+    ds = body.setdefault("decisions", {})
+    if len(parts) == 1 and not body.get(parts[0]):
+        raise LoopError(409, f"this proposal has no {parts[0]} part")
+    taken = store.decisions(r)
+    for p in [q for q in parts if body.get(q)] or store.part_names(body):
+        if p in taken:
+            raise LoopError(409, f"the {p} is already {taken[p]['verdict']}")
+        ds[p] = {"verdict": verdict, "at": at.isoformat(), "by": who, "reason": reason}
+        if p == "proposal":
+            continue
+        if verdict == "rejected":
+            body[p]["status"] = "rejected"
+        elif p == "prevention":
+            body[p].update(status="applied", done_by=who, done_at=at.isoformat())
+        else:
+            body[p]["status"] = "awaiting_confirmation"
+    row = {**r, "body": body}
+    store.update_body(conn, r["proposal_id"], body, **store.settle(row))
+
+
+def approve(conn, proposal_id: str, actor: str, at: datetime, part: str | None = None) -> Proposal:
     r = _row(conn, proposal_id)
-    if r["status"] != "proposed":
-        raise LoopError(409, f"proposal is already {r['status']}")
+    parts = _parts(part)
     body = r["body"]
     if not body.get("check"):
         raise LoopError(409, "this proposal has no check to approve: a person takes over the incident")
     at = max(at, r["created_at"])
     who = (actor or "").strip() or "unknown"
-    cid = body["check"]["check_id"]
-    conn.execute("UPDATE checks SET status = 'active', active_from = %s WHERE check_id = %s", (at, cid))
-    body["check"]["status"], body["check"]["active_from"] = "active", at.isoformat()
-    if body.get("prevention"):
-        body["prevention"].update(status="applied", done_by=who, done_at=at.isoformat())
-    if body.get("fix"):
-        body["fix"]["status"] = "awaiting_confirmation"
-    store.update_body(conn, proposal_id, body, status="approved", decided_by=who, decided_at=at)
+    _decide(conn, r, parts, "approved", who, at, None)
     iid = r["incident_id"]
-    _event(conn, iid, at, "prevention_applied", {"actor": who, "check_id": cid, "proposal_id": proposal_id})
+    if "prevention" in parts and body.get("prevention"):
+        cid = body["check"]["check_id"]
+        conn.execute("UPDATE checks SET status = 'active', active_from = %s WHERE check_id = %s", (at, cid))
+        body["check"]["status"], body["check"]["active_from"] = "active", at.isoformat()
+        store.update_body(conn, proposal_id, body)
+        _event(
+            conn, iid, at, "prevention_applied", {"actor": who, "check_id": cid, "proposal_id": proposal_id}
+        )
+    if "fix" in parts and body.get("fix"):
+        _event(conn, iid, at, "updated", {"proposal_id": proposal_id, "fix_approved_by": who})
     conn.execute(
         "UPDATE incidents SET acknowledged_at = %s, acknowledged_by = %s "
         "WHERE incident_id = %s AND acknowledged_at IS NULL AND resolved_at IS NULL",
@@ -372,33 +404,27 @@ def approve(conn, proposal_id: str, actor: str, at: datetime) -> Proposal:
     return store.get(conn, proposal_id, at)
 
 
-def reject(conn, proposal_id: str, actor: str, reason: str | None, at: datetime) -> Proposal:
+def reject(
+    conn, proposal_id: str, actor: str, reason: str | None, at: datetime, part: str | None = None
+) -> Proposal:
     r = _row(conn, proposal_id)
-    if r["status"] != "proposed":
-        raise LoopError(409, f"proposal is already {r['status']}")
+    parts = _parts(part)
     if not (reason or "").strip():
         raise LoopError(422, "a reason is required to reject a proposal")
     at = max(at, r["created_at"])
     who = (actor or "").strip() or "unknown"
-    store.update_body(
-        conn,
-        proposal_id,
-        r["body"],
-        status="rejected",
-        decided_by=who,
-        decided_at=at,
-        reject_reason=reason.strip(),
-    )
-    if r["body"].get("check"):
-        conn.execute(
-            "UPDATE checks SET status = 'retired' WHERE check_id = %s", (r["body"]["check"]["check_id"],)
-        )
+    if all(p in store.decisions(r) for p in store.part_names(r["body"])):
+        raise LoopError(409, f"proposal is already {r['status']}")
+    _decide(conn, r, parts, "rejected", who, at, reason.strip())
+    body = r["body"]
+    if "prevention" in parts and body.get("check"):
+        conn.execute("UPDATE checks SET status = 'retired' WHERE check_id = %s", (body["check"]["check_id"],))
     _event(
         conn,
         r["incident_id"],
         at,
         "updated",
-        {"proposal_id": proposal_id, "rejected_by": who, "reason": reason.strip()},
+        {"proposal_id": proposal_id, "rejected_by": who, "reason": reason.strip(), "part": part or "both"},
     )
     return store.get(conn, proposal_id, at)
 
@@ -410,11 +436,17 @@ def confirm(conn, proposal_id: str, actor: str, part: str, at: datetime) -> Prop
         raise LoopError(
             409, "the prevention part is applied by the system on approve; only the fix is confirmed"
         )
-    if r["status"] != "approved" or not body.get("fix") or body["fix"]["status"] != "awaiting_confirmation":
+    fix_d = store.decisions(r).get("fix")
+    if (
+        not body.get("fix")
+        or fix_d is None
+        or fix_d["verdict"] != "approved"
+        or body["fix"]["status"] != "awaiting_confirmation"
+    ):
         raise LoopError(409, "the fix is not awaiting confirmation")
     iid = r["incident_id"]
     inc = conn.execute("SELECT * FROM incidents WHERE incident_id = %s FOR UPDATE", (iid,)).fetchone()
-    at = max(at, r["decided_at"], inc["opened_at"])
+    at = max(at, fix_d["at"], inc["opened_at"])
     who = (actor or "").strip() or "unknown"
     body["fix"].update(status="confirmed", done_by=who, done_at=at.isoformat())
     store.update_body(conn, proposal_id, body)
