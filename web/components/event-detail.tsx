@@ -255,7 +255,10 @@ export function EventHeader({ e }: { e: S["EventDetail"] }) {
         <div className="text-base font-semibold leading-none">{e.item_id}</div>
         {e.priority && <span className="border border-border px-1.5 py-1 text-xs font-semibold leading-none">{e.priority}</span>}
         <span className="text-xs leading-none">
-          <Verdict v={isPendingFix(e) ? "pending_fix" : e.verdict} />
+          <Verdict v={e.health} />
+        </span>
+        <span className="text-xs leading-none">
+          <Verdict v={e.outcome} />
         </span>
         {e.incident_id && (
           <L
@@ -344,7 +347,50 @@ export function EventBody({ e }: { e: S["EventDetail"] }) {
           <TraceStep key={s.step} e={e} s={s} n={n} open={open.has(s.step)} onToggle={() => toggle(s.step)} />
         ))}
       </div>
+      <ChecksBox checks={e.check_results ?? []} />
     </>
+  );
+}
+
+/** Checks added by approved proposals, evaluated on this input too (also on inputs older than the check). Empty until a check exists. */
+function ChecksBox({ checks }: { checks: S["CheckResult"][] }) {
+  if (checks.length === 0) return null;
+  const order = (c: S["CheckResult"]) => (c.status === "failed" ? 0 : c.status === "ok" ? 1 : 2);
+  const sorted = [...checks].sort((a, b) => order(a) - order(b));
+  return (
+    <div className="mt-7 border border-border">
+      <div className="flex items-baseline justify-between px-3.5 pb-1 pt-3.5">
+        <SectionTitle>checks</SectionTitle>
+        <span className="text-xs text-muted-foreground">
+          {checks.filter((c) => c.status === "failed").length} failed of {checks.length}
+        </span>
+      </div>
+      {sorted.map((c) => (
+        <div key={c.check_id} className="px-3.5 py-2.5 text-xs hover:bg-foreground/[0.07]">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 leading-none">
+            <span className="font-semibold">{c.name}</span>
+            <span className="text-muted-foreground">{c.check_id}</span>
+            <Verdict v={c.status} />
+            <span className="ml-auto text-muted-foreground">live since {fmtDt(c.active_from)}</span>
+          </div>
+          {c.reason && (
+            <div className={cn("mt-2", c.status === "failed" ? "border border-accent-red/30 bg-accent-red/10 px-2 py-1 text-accent-red" : "text-muted-foreground")}>{c.reason}</div>
+          )}
+          {(c.lookups ?? []).map((l, n) => (
+            <div key={n} className="mt-2 pl-3 leading-snug">
+              <div>
+                {l.name} <code className="bg-muted px-1">{l.source_table}</code>
+              </div>
+              <div className="mt-0.5 text-muted-foreground">
+                {l.query && <code>{l.query}</code>}
+                {l.result !== undefined && l.result !== null && <> → <code>{JSON.stringify(l.result).slice(0, 200)}</code></>}
+                {l.note && <> · {l.note}</>}
+              </div>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
   );
 }
 

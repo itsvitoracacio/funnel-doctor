@@ -5,7 +5,7 @@ import { useApi, useClock, useQueryState } from "@/lib/hooks";
 import { Button } from "@/components/ui/button";
 import { refresh, type S } from "@/lib/api";
 import { fmtDt, usd } from "@/lib/time";
-import { Load, State } from "@/components/bits";
+import { Load, Verdict } from "@/components/bits";
 import { SlaText } from "@/components/sla";
 import { IncidentSheet } from "@/components/detail-sheets";
 import { TopActions } from "@/components/shell";
@@ -28,7 +28,7 @@ export default function Incidents() {
       </TopActions>
       <Load q={q} empty="no incidents at this time" isEmpty={(d) => d.length === 0}>
         {(all) => {
-          const byStatus = showResolved ? all : all.filter((i) => i.status !== "resolved");
+          const byStatus = showResolved ? all : all.filter((i) => i.status !== "resolved" && i.status !== "archived");
           const d = text
             ? byStatus.filter((i) => [i.incident_id, i.title, i.cause_id, i.entity_key, i.step].some((v) => String(v ?? "").toLowerCase().includes(text)))
             : byStatus;
@@ -70,12 +70,12 @@ export default function Incidents() {
                         <td className="py-3 pr-4">
                           <div className="font-semibold">{i.title}</div>
                           <div className="text-xs text-muted-foreground">
-                            {i.incident_id} · step {i.step}
+                            {i.incident_id} · step {i.step}{i.kind === "prevention_breach" && <span className="ml-2 font-semibold text-accent-red">prevention breach</span>}
                           </div>
                         </td>
                         <td className={`pr-4 ${i.severity === "critical" ? "font-bold" : ""}`}>{i.severity}</td>
                         <td className="pr-4">
-                          <State v={i.status} />
+                          <Verdict v={i.status} />
                         </td>
                         <td className="pr-4">{i.affected_count}</td>
                         <td className="pr-4">{usd(i.value_at_stake_usd)}</td>

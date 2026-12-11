@@ -3,9 +3,11 @@
 import { useState } from "react";
 import { post, refresh, type S } from "@/lib/api";
 import { useApi, useClock } from "@/lib/hooks";
+import { getActor } from "@/lib/actor";
 import { fmtDt, usd } from "@/lib/time";
 import { Box, L, Load, Muted, State, Verdict } from "@/components/bits";
 import { Field, When } from "@/components/event-detail";
+import { ProposalBox } from "@/components/proposal";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -56,7 +58,7 @@ export function IncidentActions({ i }: { i: S["IncidentDetail"] }) {
     setBusy(what);
     setErr(null);
     try {
-      await post(`/api/incidents/${i.incident_id}/${what}`, {});
+      await post(`/api/incidents/${i.incident_id}/${what}`, { actor: getActor() || null });
       refresh();
     } catch (e) {
       setErr((e as Error).message);
@@ -93,6 +95,9 @@ export function IncidentHeader({ i }: { i: S["IncidentDetail"] }) {
         <span className="text-xs leading-none">
           <Verdict v={i.status} />
         </span>
+        {i.kind === "prevention_breach" && (
+          <span className="border border-accent-red bg-accent-red/10 px-1.5 py-1 text-xs font-semibold leading-none text-accent-red">prevention breach</span>
+        )}
       </div>
       <div className="space-y-5">
       <div className="flex flex-wrap items-end gap-x-10 gap-y-5">
@@ -105,6 +110,13 @@ export function IncidentHeader({ i }: { i: S["IncidentDetail"] }) {
         <SlaWhen label="acknowledge by" due={i.sla.ack_due_at} breached={i.sla.ack_breached} done={i.acknowledged_at ?? i.resolved_at} asOf={now} />
         <SlaWhen label="resolve by" due={i.sla.resolve_due_at} breached={i.sla.resolve_breached} done={i.resolved_at} asOf={now} />
       </div>
+      {(i.acknowledged_at || i.resolved_at || i.monitoring_until) && (
+        <div className="flex flex-wrap items-end gap-x-10 gap-y-5">
+          {i.acknowledged_at && <When k="acknowledged" v={[i.acknowledged_by, fmtDt(i.acknowledged_at)].filter(Boolean).join(" · ")} />}
+          {i.resolved_at && <When k="resolved" v={[i.resolved_by, fmtDt(i.resolved_at)].filter(Boolean).join(" · ")} />}
+          {i.monitoring_until && <When k="monitoring until" v={fmtDt(i.monitoring_until)} />}
+        </div>
+      )}
       </div>
     </div>
   );
@@ -162,6 +174,8 @@ export function IncidentBody({ i }: { i: S["IncidentDetail"] }) {
               <div className="text-xs text-muted-foreground">… no diagnosis yet</div>
             )}
           </Box>
+
+          <ProposalBox proposalId={i.proposal_id} />
         </TabsContent>
 
         <TabsContent value="sample">

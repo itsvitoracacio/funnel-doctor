@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useClock } from "@/lib/hooks";
 import { post, refresh, type S } from "@/lib/api";
-import { SIM_END, SIM_START, TOTAL_DAYS, addDays, asOfIso, dayIndex, dayMs, toDay } from "@/lib/time";
+import { SIM_END, SIM_START, TOTAL_DAYS, addDays, asOfIso, clampDay, dayIndex, dayMs, toDay } from "@/lib/time";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
@@ -21,7 +21,12 @@ const SPEEDS = [
   { label: "4×", ms: 225 },
 ];
 
-/** The time-travel controls: week stepper, slider, date, play + speed, advance, deliver. */
+/** Days since Monday: 0 for a Monday. */
+const sinceMonday = (d: string) => (new Date(dayMs(d)).getUTCDay() + 6) % 7;
+export const prevMonday = (d: string) => addDays(d, -(sinceMonday(d) || 7));
+export const nextMonday = (d: string) => addDays(d, 7 - sinceMonday(d));
+
+/** The time-travel controls: previous/next Monday and day, slider, date, play + speed. Going past the frontier asks first. */
 export function TimeBar() {
   const c = useClock();
   const [playing, setPlaying] = useState(false);
@@ -29,44 +34,65 @@ export function TimeBar() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [slider, setSlider] = useState<number | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
+  const [send, setSend] = useState(false);
   const dayRef = useRef(c.day);
   useEffect(() => {
     dayRef.current = c.day;
   }, [c.day]);
   const frontierDay = c.sim?.frontier.slice(0, 10) ?? SIM_END;
-  const pastFrontier = !!c.sim && asOfIso(c.day) > c.sim.frontier;
 
-  const doAdvance = async (day: string) => {
+  /** Move the view; past the frontier it stops and asks before advancing the simulation. */
+  const go = (day: string) => {
+    const d = clampDay(day);
+    if (c.sim && asOfIso(d) > c.sim.frontier) {
+      setPlaying(false);
+      setSend(false);
+      setErr(null);
+      setPending(d);
+    } else {
+      setPending(null);
+      c.setDay(d);
+    }
+  };
+
+  const confirm = async () => {
+    if (!pending) return;
     setBusy(true);
     setErr(null);
     try {
-      await advanceTo(day, c.deliver);
+      await advanceTo(pending, send);
+      c.setDay(pending);
+      setPending(null);
     } catch (e) {
       setErr((e as Error).message);
-      return false;
     } finally {
       setBusy(false);
     }
-    return true;
   };
 
   useEffect(() => {
     if (!playing) return;
-    const id = setInterval(async () => {
+    const id = setInterval(() => {
       const next = addDays(dayRef.current, 1);
       if (next > SIM_END) return setPlaying(false);
-      if (c.sim && asOfIso(next) > c.sim.frontier && !(await doAdvance(next))) return setPlaying(false);
-      c.setDay(next);
+      go(next);
     }, SPEEDS[speed].ms);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, speed, c.sim, c.deliver]);
+  }, [playing, speed, c.sim]);
+
+  const from = addDays(frontierDay, 1);
+  const days = pending ? dayIndex(pending) - dayIndex(frontierDay) : 0;
 
   return (
-    <div role="group" aria-label="time travel" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
+    <div role="group" aria-label="time travel" className="flex flex-wrap items-center gap-x-2 gap-y-2 text-xs">
       <span className="text-muted-foreground">as of</span>
-      <Button variant="ghost" size="xs" aria-label="back one week" onClick={() => c.setDay(addDays(c.day, -7))} disabled={c.day <= SIM_START}>
-        ◂ wk
+      <Button variant="ghost" size="xs" aria-label="previous Monday" onClick={() => go(prevMonday(c.day))} disabled={c.day <= SIM_START}>
+        « Mon
+      </Button>
+      <Button variant="ghost" size="xs" aria-label="previous day" onClick={() => go(addDays(c.day, -1))} disabled={c.day <= SIM_START}>
+        ‹ day
       </Button>
       <Input
         type="date"
@@ -74,11 +100,14 @@ export function TimeBar() {
         min={SIM_START}
         max={SIM_END}
         value={c.day}
-        onChange={(e) => e.target.value && c.setDay(e.target.value)}
+        onChange={(e) => e.target.value && go(e.target.value)}
         className="h-7 w-36 px-2 text-xs md:text-xs"
       />
-      <Button variant="ghost" size="xs" aria-label="forward one week" onClick={() => c.setDay(addDays(c.day, 7))} disabled={c.day >= SIM_END}>
-        wk ▸
+      <Button variant="ghost" size="xs" aria-label="next day" onClick={() => go(addDays(c.day, 1))} disabled={c.day >= SIM_END}>
+        day ›
+      </Button>
+      <Button variant="ghost" size="xs" aria-label="next Monday" onClick={() => go(nextMonday(c.day))} disabled={c.day >= SIM_END}>
+        Mon »
       </Button>
       <Slider
         aria-label="as of day"
@@ -90,7 +119,7 @@ export function TimeBar() {
         onValueChange={(v) => setSlider(v[0])}
         onValueCommit={(v) => {
           setSlider(null);
-          c.setDay(toDay(dayMs(SIM_START) + v[0] * 86_400_000));
+          go(toDay(dayMs(SIM_START) + v[0] * 86_400_000));
         }}
       />
       <Button
@@ -105,23 +134,34 @@ export function TimeBar() {
       <Button variant="ghost" size="xs" aria-label="play speed" onClick={() => setSpeed((s) => (s + 1) % SPEEDS.length)}>
         {SPEEDS[speed].label}
       </Button>
-      <Button
-        variant="outline"
-        size="xs"
-        disabled={!pastFrontier || busy}
-        onClick={() => doAdvance(c.day)}
-        title={pastFrontier ? `advance the simulation from ${frontierDay} to ${c.day}` : "as of is not past the frontier"}
-      >
-        {busy ? "… advancing" : "advance"}
-      </Button>
-      <label className="flex items-center gap-1 text-muted-foreground" title="send real alerts while advancing">
-        <input type="checkbox" checked={c.deliver} onChange={(e) => c.setDeliver(e.target.checked)} />
-        deliver
-      </label>
       {c.explicit && (
         <Button variant="ghost" size="xs" onClick={c.clear}>
           now
         </Button>
+      )}
+      {pending && (
+        <div role="alertdialog" aria-label="confirm advance" className="flex basis-full flex-wrap items-center gap-x-4 gap-y-2 border border-border bg-muted/40 px-3 py-2">
+          <span>
+            Advance the simulation{" "}
+            <b className="font-semibold">
+              {from === pending ? from : `${from} to ${pending}`}
+            </b>{" "}
+            ({days} {days === 1 ? "day" : "days"} past the frontier, {frontierDay})?
+          </span>
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={send} onChange={(e) => setSend(e.target.checked)} />
+            send alerts
+          </label>
+          <span className={send ? "font-semibold text-accent-red" : "text-muted-foreground"}>{send ? "real Slack and email alerts will go out" : "alerts off: nothing is sent"}</span>
+          <span className="ml-auto flex gap-2">
+            <Button size="xs" onClick={confirm} disabled={busy}>
+              {busy ? "… advancing" : "advance"}
+            </Button>
+            <Button size="xs" variant="ghost" onClick={() => setPending(null)} disabled={busy}>
+              cancel
+            </Button>
+          </span>
+        </div>
       )}
       {err && (
         <span role="alert" className="basis-full break-all font-bold text-accent-red">

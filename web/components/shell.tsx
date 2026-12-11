@@ -8,6 +8,7 @@ import { Activity, BarChart3, ListChecks, Server, X } from "lucide-react";
 import { ClockCtx, useApi, useClock, useClockState, useHref, useQueryState } from "@/lib/hooks";
 import type { S } from "@/lib/api";
 import { fmtDt } from "@/lib/time";
+import { ActorFooter } from "@/components/actor-dialog";
 import { DeLorean } from "@/components/delorean";
 import { TimeBar } from "@/components/time-bar";
 import { Input } from "@/components/ui/input";
@@ -102,7 +103,7 @@ function AppSidebar() {
   const href = useHref();
   const { asOf, sim } = useClock();
   const inc = useApi<S["IncidentSummary"][]>("/api/incidents", { as_of: asOf });
-  const openCount = (inc.data ?? []).filter((i) => i.status !== "resolved").length;
+  const openCount = (inc.data ?? []).filter((i) => i.status === "open" || i.status === "acknowledged").length;
   return (
     <Sidebar collapsible="icon" className="border-r">
       <SidebarHeader>
@@ -129,7 +130,8 @@ function AppSidebar() {
         </SidebarMenu>
       </SidebarContent>
       <SidebarFooter className="px-4 text-[11px] text-muted-foreground group-data-[collapsible=icon]:hidden">
-        frontier {sim ? fmtDt(sim.frontier) : "…"}
+        <div>frontier {sim ? fmtDt(sim.frontier) : "…"}</div>
+        <ActorFooter />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>

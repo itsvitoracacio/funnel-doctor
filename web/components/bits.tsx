@@ -30,13 +30,29 @@ const G: Record<string, [string, string]> = {
   acknowledged: ["…", "acknowledged"],
   skipped: ["–", "skipped"],
   pending_fix: ["…", "pending fix"],
+  within_window: ["…", "within window"],
+  worked: ["✓", "worked"],
+  not_applicable: ["–", "not applicable"],
+  proposed: ["…", "proposed"],
+  approved: ["✓", "approved"],
+  rejected: ["✗", "rejected"],
+  applied: ["✓", "applied"],
+  awaiting_confirmation: ["…", "awaiting confirmation"],
+  confirmed: ["✓", "confirmed"],
+  supported: ["✓", "supported"],
+  refuted: ["✗", "refuted"],
+  inconclusive: ["…", "inconclusive"],
+  unworked: ["✗", "unworked"],
+  monitoring: ["…", "monitoring"],
+  archived: ["–", "archived"],
+  prevention_breach: ["✗", "prevention breach"],
 };
 
 /** State = glyph + text. Failure is bold; everything else is plain or muted. */
 export function State({ v, glyphOnly }: { v: string; glyphOnly?: boolean }) {
   const [g, t] = G[v] ?? ["·", v];
   const bad = v === "failed" || v === "open";
-  const quiet = v === "skipped" || v === "pending" || v === "in_progress" || v === "dry_run" || v === "pending_fix";
+  const quiet = v === "skipped" || v === "pending" || v === "in_progress" || v === "dry_run" || v === "pending_fix" || v === "archived" || v === "within_window";
   return (
     <span className={cn("whitespace-nowrap", bad && "font-bold text-accent-red", quiet && "text-muted-foreground")} title={t}>
       {g}
@@ -55,6 +71,23 @@ const VERDICT_COLOR: Record<string, string> = {
   dry_run: "var(--verdict-wip-text)",
   acknowledged: "var(--verdict-wip-text)",
   resolved: "var(--verdict-ok-text)",
+  ok: "var(--verdict-ok-text)",
+  approved: "var(--verdict-ok-text)",
+  applied: "var(--verdict-ok-text)",
+  confirmed: "var(--verdict-ok-text)",
+  supported: "var(--verdict-ok-text)",
+  proposed: "var(--verdict-wip-text)",
+  awaiting_confirmation: "var(--verdict-wip-text)",
+  inconclusive: "var(--muted-foreground)",
+  rejected: "var(--accent-red)",
+  refuted: "var(--accent-red)",
+  pending: "var(--muted-foreground)",
+  not_applicable: "var(--muted-foreground)",
+  within_window: "var(--verdict-wip-text)",
+  worked: "var(--verdict-ok-text)",
+  unworked: "var(--accent-red)",
+  monitoring: "var(--verdict-wip-text)",
+  archived: "var(--muted-foreground)",
 };
 
 /** Verdict as a colored dot + word. Color carries the meaning: green healthy, amber in progress, red failed. */

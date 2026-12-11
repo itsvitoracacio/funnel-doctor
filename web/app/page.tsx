@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { RefreshCw, Download, X } from "lucide-react";
-import { api, refresh, STEPS, isPendingFix, type S } from "@/lib/api";
+import { api, refresh, STEPS, type S } from "@/lib/api";
 import { useApi, useClock, useQueryState } from "@/lib/hooks";
 import { fmtDt } from "@/lib/time";
 import { Load, Muted, Verdict } from "@/components/bits";
@@ -15,6 +15,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 const LIMIT = 25;
 const ALL = "all";
 
+const SHOWN: Record<string, string> = { in_progress: "within window" };
+
 function Filter({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: string[] }) {
   return (
     <Select value={value || ALL} onValueChange={(v) => onChange(v === ALL ? "" : v)}>
@@ -25,7 +27,7 @@ function Filter({ label, value, onChange, options }: { label: string; value: str
         <SelectItem value={ALL}>{label}: all</SelectItem>
         {options.map((o) => (
           <SelectItem key={o} value={o}>
-            {label}: {o}
+            {label}: {SHOWN[o] ?? o}
           </SelectItem>
         ))}
       </SelectContent>
@@ -63,9 +65,9 @@ export default function Monitor() {
         rows.push(...p.items);
         if (rows.length >= p.total) break;
       }
-      const head = ["item_id", "timestamp", "contact", "verdict", "form", "failed_step", "cause", "priority", "assigned_to", "incident", ...STEPS.map((s) => s.id)];
+      const head = ["item_id", "timestamp", "contact", "health", "outcome", "form", "failed_step", "cause", "priority", "assigned_to", "incident", ...STEPS.map((s) => s.id)];
       const body = rows.map((e) =>
-        [e.item_id, e.timestamp, e.contact_email ?? e.contact_id, e.verdict, e.form_name ?? e.form_id, e.failed_step, e.cause_id, e.priority, e.assigned_to, e.incident_id, ...STEPS.map((s) => e.steps[s.id])].map(csv).join(","),
+        [e.item_id, e.timestamp, e.contact_email ?? e.contact_id, e.health, e.outcome, e.form_name ?? e.form_id, e.failed_step, e.cause_id, e.priority, e.assigned_to, e.incident_id, ...STEPS.map((s) => e.steps[s.id])].map(csv).join(","),
       );
       const url = URL.createObjectURL(new Blob([[head.join(","), ...body].join("\n")], { type: "text/csv" }));
       const a = Object.assign(document.createElement("a"), { href: url, download: `inputs${day ? `-${day}` : ""}.csv` });
@@ -113,10 +115,10 @@ export default function Monitor() {
         {(d) => (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[820px] text-left">
+              <table className="w-full min-w-[900px] text-left">
                 <thead className="text-xs uppercase tracking-wide text-muted-foreground">
                   <tr>
-                    {["time", "input", "contact id", "priority", "verdict", "failed step", "cause"].map((h) => (
+                    {["time", "input", "contact id", "priority", "health", "outcome", "failed step", "cause"].map((h) => (
                       <th key={h} className="whitespace-nowrap px-4 py-2 font-normal">
                         {h}
                       </th>
@@ -137,7 +139,10 @@ export default function Monitor() {
                       <td className="whitespace-nowrap px-4">{e.contact_id}</td>
                       <td className="px-4">{e.priority ?? <Muted>–</Muted>}</td>
                       <td className="px-4">
-                        <Verdict v={isPendingFix(e) ? "pending_fix" : e.verdict} />
+                        <Verdict v={e.health} />
+                      </td>
+                      <td className="px-4">
+                        <Verdict v={e.outcome} />
                       </td>
                       <td className="whitespace-nowrap px-4">{e.failed_step ?? <Muted>–</Muted>}</td>
                       <td className="whitespace-nowrap px-4">{e.cause_id?.replace("generic:", "gen:") ?? <Muted>–</Muted>}</td>

@@ -9,7 +9,7 @@ import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/
 
 const config = {
   healthy: { label: "healthy", color: "var(--verdict-ok)" },
-  in_progress: { label: "in progress", color: "var(--verdict-wip)" },
+  in_progress: { label: "within window", color: "var(--verdict-wip)" },
   failed: { label: "failed", color: "var(--accent-red)" },
 } satisfies ChartConfig;
 
