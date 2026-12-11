@@ -13,7 +13,6 @@ and alerts go out only for events this call created (so a backfill with deliver=
 from __future__ import annotations
 
 import logging
-import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -64,21 +63,16 @@ class _Pending:
     followups: list[tuple[str, AlertKind]] = field(default_factory=list)
 
 
-def _slug(s: str) -> str:
-    return re.sub(r"[^A-Za-z0-9_.]+", "-", s).strip("-")
+def next_incident_number(conn: psycopg.Connection) -> int:
+    """One sequence for the whole table, in order of opening (SPEC 3). Rows of an older id scheme are ignored."""
+    row = conn.execute(
+        "SELECT COALESCE(max(substring(incident_id from '^INC-([0-9]+)$')::int), 0) AS n FROM incidents"
+    ).fetchone()
+    return row["n"] + 1
 
 
-def incident_id_for(cause_id: str, entity_key: str, taken: set[str]) -> str:
-    base = (
-        f"INC-generic-{_slug(entity_key)}"
-        if cause_id.startswith("generic")
-        else f"INC-{cause_id}-{_slug(entity_key)}"
-    )
-    iid, n = base, 1
-    while iid in taken:
-        n += 1
-        iid = f"{base}-{n}"
-    return iid
+def incident_id(n: int) -> str:
+    return f"INC-{n:03d}"
 
 
 def _event(conn: psycopg.Connection, incident_id: str, at: datetime, kind: str, detail: dict) -> None:
@@ -262,7 +256,7 @@ def run_tick(
     episodes: dict[tuple[str, str], list[dict]] = defaultdict(list)
     for r in conn.execute("SELECT * FROM incidents ORDER BY opened_at, incident_id"):
         episodes[(r["cause_id"], r["entity_key"])].append(r)
-    taken = {r["incident_id"] for rows in episodes.values() for r in rows}
+    next_n = next_incident_number(conn)
     attached: dict[tuple[str, str], set[str]] = defaultdict(set)
     for r in conn.execute(
         "SELECT i.cause_id, i.entity_key, f.item_id FROM incident_findings f JOIN incidents i USING (incident_id)"
@@ -273,7 +267,8 @@ def run_tick(
     open_now = {
         k: next((e for e in reversed(v) if e["resolved_at"] is None), None) for k, v in episodes.items()
     }
-    for key in set(groups) | set(episodes):
+    to_open: list[tuple[tuple[str, str], list[Finding]]] = []
+    for key in sorted(set(groups) | set(episodes)):
         cause_id, entity_key = key
         fs = groups.get(key, [])
         eps = episodes.get(key, [])
@@ -302,9 +297,14 @@ def run_tick(
                 continue
         if not fresh:
             continue
+        to_open.append((key, fresh))
+    # Ids follow opening order: earliest first finding first, ties broken by cause and entity (deterministic).
+    for (cause_id, entity_key), fresh in sorted(
+        to_open, key=lambda kv: (min(f.found_at for f in kv[1]), kv[0])
+    ):
         result.incidents_opened += 1
-        iid = incident_id_for(cause_id, entity_key, taken)
-        taken.add(iid)
+        iid = incident_id(next_n)
+        next_n += 1
         pending.opened.append(_open(conn, snap, iid, cause_id, entity_key, fresh, as_of))
     checkpoint()  # the incidents and their diagnoses are durable before anything is sent
 
@@ -370,7 +370,8 @@ def _open(
     step = fs[0].step
     value = sum(f.value_usd for f in fs)
     first = fs[0].found_at
-    sev = severity_for(snap, cause_id, entity_key, value, first)
+    has_p1 = any(snap.by_id[f.item_id].priority == "P1" for f in fs)
+    sev = severity_for(value, has_p1)
     sla = sla_for(sev)
     err = None
     if cause_id == "3a":
@@ -417,20 +418,24 @@ def _open(
             "diagnosed",
             {"source": "template", "error": "diagnosis step raised; see server log"},
         )
-    priority = "P1" if any(snap.by_id[f.item_id].priority == "P1" for f in fs) else "P2"
-    return _Opened(iid, priority, diag)
+    return _Opened(iid, "P1" if has_p1 else "P2", diag)
 
 
 def _attach(conn, snap: Snapshot, inc: dict, fs: list[Finding], as_of: datetime) -> None:
     _insert_findings(conn, inc["incident_id"], fs)
     agg = conn.execute(
-        "SELECT count(*) n, sum(value_usd) v, min(found_at) first FROM incident_findings WHERE incident_id = %s",
+        "SELECT count(*) n, sum(value_usd) v FROM incident_findings WHERE incident_id = %s",
         (inc["incident_id"],),
     ).fetchone()
     value = float(agg["v"] or 0)
-    sev = escalate(
-        inc["severity"], severity_for(snap, inc["cause_id"], inc["entity_key"], value, agg["first"])
-    )
+    item_ids = [
+        r["item_id"]
+        for r in conn.execute(
+            "SELECT item_id FROM incident_findings WHERE incident_id = %s", (inc["incident_id"],)
+        )
+    ]
+    has_p1 = any(i in snap.by_id and snap.by_id[i].priority == "P1" for i in item_ids)
+    sev = escalate(inc["severity"], severity_for(value, has_p1))
     detail = {"added": len(fs), "affected_count": agg["n"], "value_at_stake_usd": value}
     if sev != inc["severity"]:
         sla = sla_for(sev)

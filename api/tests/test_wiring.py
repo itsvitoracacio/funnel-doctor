@@ -7,7 +7,7 @@ import pytest
 
 from app.engine import runner
 from app.schemas import AlertDelivery
-from tests.s2_support import connect, empty_state, eod
+from tests.s2_support import connect, empty_state, eod, iid
 
 TABLES = "incident_events, alert_deliveries, diagnoses, incident_findings, incidents"
 
@@ -68,7 +68,7 @@ def test_a_p1_incident_is_alerted_alone(wiring):
     conn, calls = wiring
     runner.run_tick(conn, eod(2026, 8, 7), deliver=False)
     opened = [c for c in calls if c["kind"] == "opened"]
-    assert [c["ids"] for c in opened] == [["INC-1a-frm_demo_v2"]]  # a demo form is P1
+    assert [c["ids"] for c in opened] == [[iid(conn, "1a", "frm_demo_v2")]]  # a demo form is P1
     assert opened[0]["call"] == "dispatch"
 
 
@@ -78,8 +78,8 @@ def test_p2_incidents_opened_on_one_tick_go_in_one_batch(wiring):
     batches = [c for c in calls if c["call"] == "batch"]
     assert len(batches) == 1
     assert set(batches[0]["ids"]) == {
-        "INC-generic-routed-unassigned_queue",
-        "INC-generic-notified-list_import",
+        iid(conn, "generic:routed", "routed:unassigned_queue"),
+        iid(conn, "generic:notified", "notified:list_import"),
     }
     assert not [c for c in calls if c["call"] == "dispatch" and c["kind"] == "opened"]
     ev = conn.execute("SELECT incident_id FROM incident_events WHERE kind = 'alert_sent'").fetchall()
