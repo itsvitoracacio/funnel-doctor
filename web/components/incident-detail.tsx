@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { post, refresh, stepLabel, type S } from "@/lib/api";
+import { post, refresh, type S } from "@/lib/api";
 import { useApi, useClock } from "@/lib/hooks";
 import { getActor } from "@/lib/actor";
 import { fmtDt, usd } from "@/lib/time";
-import { Box, KeyValues, L, Load, Muted, Verdict } from "@/components/bits";
+import { Box, L, Load, Muted, Verdict } from "@/components/bits";
 import { When } from "@/components/event-detail";
 import { LoopTab } from "@/components/proposal";
 import { dueNote } from "@/components/sla";
@@ -82,19 +82,10 @@ export function IncidentHeader({ i }: { i: S["IncidentDetail"] }) {
         {i.kind === "prevention_breach" && <span className="border border-accent-red bg-accent-red/10 px-1.5 py-1 text-xs leading-none text-accent-red">prevention breach</span>}
       </div>
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
-        <div className="min-w-0 flex-1">
-          <KeyValues
-            rows={[
-              { label: "incident", value: i.incident_id },
-              { label: "kind", value: i.kind === "prevention_breach" ? "prevention breach" : "incident" },
-              { label: "cause", value: i.cause_id },
-              { label: "step", value: stepLabel(i.step) },
-              { label: "items affected", value: String(i.affected_count) },
-              { label: "value at stake", value: usd(i.value_at_stake_usd) },
-              { label: "check", value: i.check_id },
-              { label: "proposal", value: i.proposal_id },
-            ]}
-          />
+        <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
+          <When k="incident" v={i.incident_id} />
+          <When k="items" v={String(i.affected_count)} />
+          <When k="at stake" v={usd(i.value_at_stake_usd)} />
         </div>
         <IncidentActions i={i} />
       </div>

@@ -13,13 +13,6 @@ const config = {
   corrected: { label: "corrected", color: "var(--series-corrected)" },
 } satisfies ChartConfig;
 
-/** What each series means; shown on hover only (legend label and chart tooltip). */
-export const MEANING = {
-  reported: "The numbers the team's own weekly report gave for that week. A week only gets a reported number once it has ended.",
-  corrected:
-    "The same week, recounted from the source rows. It adds people who filled in the form but never became an MQL, and MQLs a seller worked on without ever moving the status.",
-};
-
 type Stats = { mean: number; ucl: number; lcl: number; out: Set<string>; run: Set<string> };
 
 /** Natural process limits: mean ± 2.66 × average moving range, over the closed weeks. Signals: a point outside the limits; 8 in a row on one side of the mean. */
@@ -116,15 +109,14 @@ function Tip({ active, payload, unit }: { active?: boolean; payload?: { payload:
   const r = payload?.[0]?.payload;
   if (!active || !r) return null;
   return (
-    <div className="max-w-xs border bg-background px-2.5 py-1.5 text-xs shadow-md">
+    <div className="border bg-background px-2.5 py-1.5 text-xs shadow-md">
       <div className="mb-1 font-semibold">
         Week of {String(r.week)}
         {r.open === true && <span className="font-normal text-muted-foreground"> · window open</span>}
       </div>
       {SERIES.map((s) =>
         r[s] === null ? null : (
-          <div key={s} className="mt-1">
-            <div className="flex items-center gap-2">
+          <div key={s} className="flex items-center gap-2">
             <span className="inline-block size-2" style={{ background: `var(--series-${s})` }} />
             <span className="text-muted-foreground">{s}</span>
             <span className="ml-auto pl-4 tabular-nums">
@@ -133,8 +125,6 @@ function Tip({ active, payload, unit }: { active?: boolean; payload?: { payload:
             </span>
             {r[`${s}_sig`] === "out" && <span className="text-accent-red">outside limits</span>}
             {r[`${s}_sig`] === "run" && <span className="text-muted-foreground">8+ on one side</span>}
-            </div>
-            <div className="mt-0.5 pl-4 text-[11px] leading-snug text-muted-foreground">{MEANING[s]}</div>
           </div>
         ),
       )}
