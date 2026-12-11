@@ -155,9 +155,12 @@ def incident_detail(
         traces = trace_all(snap)
         index = incident_index(conn, as_of)
         sample = [to_summary(traces[i], incident_for(traces[i], index)) for i in ids if i in traces]
+    from app.learning.store import proposal_id_for_incident
+
     return IncidentDetail(
         **summary.model_dump(),
         diagnosis=diagnosis,
+        proposal_id=proposal_id_for_incident(conn, incident_id, as_of),
         sample_items=sample,
         deliveries=deliveries_for(conn, incident_id, as_of),
         timeline=[TimelineEntry(at=e["at"], kind=e["kind"], detail=e["detail"]) for e in events],

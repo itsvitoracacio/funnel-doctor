@@ -30,7 +30,8 @@ def connect():
 def empty_state(conn) -> None:
     """Inside the test's transaction, so the rollback at teardown restores the real tables."""
     conn.execute(
-        "TRUNCATE incident_events, alert_deliveries, diagnoses, incident_findings, incidents RESTART IDENTITY CASCADE"
+        "TRUNCATE incident_events, alert_deliveries, diagnoses, incident_findings, incidents, proposals, checks "
+        "RESTART IDENTITY CASCADE"
     )
 
 
