@@ -120,7 +120,7 @@ Global
 
 Monitor
 5. Column headers are clickable filters: Priority, Health, Outcome (and Step columns if easy) open a checkbox list. Remove the three dropdowns.
-6. Replace the Calls column with "Incident": the INC id(s) from `incident_ids`, or a dash. Health "failed" is regular weight, same as the rest. A "+ column" menu is a stretch goal; skip it unless time remains.
+6. Replace the Cause column with "Incident": the INC id(s) from `incident_ids`, or a dash. Health "failed" is regular weight, same as the rest. A "+ column" menu is a stretch goal; skip it unless time remains.
 7. Chart shows the last 60 days only, one column per day, oldest drops off as the as-of date moves. Legend items are the only bright elements; hovering a legend item dims the other series. Outlier days (such as 19 May) are clipped: cap the y-axis near the typical maximum and draw the clipped column with a visible break near the top and a small label with the true number.
 8. The chart header and the table header stay fixed; only table rows scroll; no empty space under the table.
 
@@ -135,7 +135,7 @@ Incidents
 12. Panel header: INC id and state on the left; Acknowledge and Resolve buttons on the right, square corners, mono font. Next action is black (primary); the other is outlined and disabled. Resolve is disabled until acknowledged; Acknowledge is disabled after.
 13. Date block: each field is label, then date, then a third line. Opened / Acknowledged / Resolved show the person on the third line; "Acknowledge by" / "Resolve by" show "3 h left", "2 h over" or "ok" on the third line. Nothing wraps. Acknowledged and resolved keep a visible record (who and when) forever, also if the deadline was missed.
 14. Tabs: Timeline and Alerts are two tabs. "Affected sample" shows "10 of 115" next to its title.
-15. Remove the Calls box and the separate Diagnosis box. The tab and its sections are named after the loop: Scope, Diagnosis, Prevention, Fix (the Proposal content split into those four, short and readable). Hypothesis name, support data and root cause live in Diagnosis. Confidence belongs to the proposal and shows next to it.
+15. Remove the Cause box (entity, step and cause repeat the hypothesis name) and the separate Diagnosis box. The tab and its sections are named after the loop: Scope, Diagnosis, Prevention, Fix (the Proposal content split into those four, short and readable). Hypothesis name, support data and root cause live in Diagnosis. Confidence belongs to the proposal and shows next to it.
 16. Prevention and Fix each have their own Approve and Reject (reject asks for a reason), using `part`. Once the fix is approved, the Fix section lists the affected rows (from the incident sample, link to Monitor filtered by the incident) with a "Mark fixed" per proposal as today; per-row marking is out of scope.
 
 Report in `docs/requests/s4-round-7-report.md`, listing each numbered item as done, partial or skipped.
