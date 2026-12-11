@@ -85,7 +85,7 @@ class R3a(_SpecificRule):
 class Generic:
     """Any input with a failed step that no specific rule claimed: one finding at its first failed step.
     Only system steps count (capture, mql_created, routed, notified); sales_activity and status_updated never do.
-    Entity = '<step>:<form_id or reason>'. The runner decides when a group of these becomes an incident (15+ in 28 days)."""
+    Entity = 'routed:<reason>' for routing, the step alone for the others (not the form). The runner decides when a group of these becomes an incident (15+ in 28 days)."""
 
     id = "R-generic"
     cause_id = "generic"
@@ -113,7 +113,7 @@ class Generic:
 def generic_entity(t: ItemTrace, step: str, code: str) -> str:
     if step == "routed":
         return f"routed:{'unassigned_queue' if code == 'sys_queue' else 'owner_inactive' if code == 'owner_inactive' else 'no_routing_row'}"
-    return f"{step}:{t.item.form_id or 'list_import'}"
+    return step
 
 
 RULES = (R1a(), R2b(), R3a(), Generic())

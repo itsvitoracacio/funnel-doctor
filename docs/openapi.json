@@ -771,6 +771,56 @@
         }
       }
     },
+    "/api/opportunities": {
+      "get": {
+        "tags": [
+          "opportunities"
+        ],
+        "summary": "Get Opportunities",
+        "operationId": "get_opportunities_api_opportunities_get",
+        "parameters": [
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Opportunities"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/alerts": {
       "get": {
         "tags": [
@@ -3168,6 +3218,57 @@
           "worked"
         ],
         "title": "MqlRow"
+      },
+      "Opportunities": {
+        "properties": {
+          "weeks": {
+            "items": {
+              "$ref": "#/components/schemas/OpportunityWeek"
+            },
+            "type": "array",
+            "title": "Weeks"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "weeks",
+          "total"
+        ],
+        "title": "Opportunities"
+      },
+      "OpportunityWeek": {
+        "properties": {
+          "week_start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Week Start",
+            "description": "Monday 00:00 UTC of the week of the MQL"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "Inputs with sales activity in the window and no status change"
+          },
+          "sample_items": {
+            "items": {
+              "$ref": "#/components/schemas/EventSummary"
+            },
+            "type": "array",
+            "title": "Sample Items",
+            "description": "Up to 5, earliest first",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "week_start",
+          "count"
+        ],
+        "title": "OpportunityWeek"
       },
       "Proposal": {
         "properties": {
