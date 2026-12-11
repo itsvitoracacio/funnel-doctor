@@ -293,3 +293,54 @@ Seeded mode has no proposal, so fill `IncidentDetail.scope` from the incident's 
 5. Report in `docs/requests/s4-round-12-report.md`.
 
 The lists Vitor asked for (diagnosis values, error-message values) are in `docs/review-texts.md`.
+
+## Round 13: the segment method, the watchlist, and Vitor's list
+
+Read SPEC sections 2, 3, 5 and 12 first: they now describe the new method, the rewind, the incident changes and the Slack follow-ups. The prototype and its README are in `docs/prototypes/segment-search/`. Two images Vitor chose are in `docs/requests/assets/`. Vitor decided: rewind erases what came after, and it works on every environment. Work locally first. When Vitor is happy locally, S5 pushes to `dev`; `prod` waits for Vitor's yes each time. One PR per session into `dev`, a report in `docs/requests/<session>-round-13-report.md` naming what you verified and what you did not. A question goes to me in a request file, never a guess.
+
+Contract (director, new in this round; regenerate `docs/openapi.json` and `web/lib/api-types.ts` in the PR that adds it, S3 first):
+
+- `GET /api/watchlist?as_of=&status=` returns `WatchItem[]`: `id`, `segment` (the same `Cut` shape as a proposal scope, plus `where_text`), `start_date`, `n_after`, `unworked_after`, `share_before`, `confidence`, `rationale`, `status` (`suspected`, `promoted`, `dismissed`), `first_seen_at`, `last_checked_at`, `dismissed_at`, `dismissed_reason`, `disproved_by_item_id`, `promoted_incident_id`.
+- `GET /api/opportunities?as_of=` returns per week the count of inputs with sales activity in the window and no status change, with up to 5 sample inputs, and the total.
+- `POST /api/sim/rewind {to}` (SPEC 2). Returns the new `SimState`.
+- `Incident.status` loses the auto `resolved` for seeded incidents; nothing else about it changes.
+
+### S1 (simulator)
+
+1. `POST /api/sim/rewind {to}` as SPEC section 2 describes. Erase every derived row stamped after the end of day `to`, including the S3 tables (`proposals`, `checks`, watchlist) and their rows' dependents; reopen incidents resolved after it. Add a test that advances to a day, rewinds three days, advances again, and gets the same incident ids, counts and diagnoses cache keys as the first pass.
+2. Everything else in S1's area stays.
+
+### S2 (detection, seeded mode)
+
+1. Remove auto-resolve (SPEC 3, Incidents). Delete `_auto_resolve` and its callers, and the "quiet auto-resolves reopen nothing" branch. A person's resolve starts the 30 monitoring days; the first new finding of the same group in that window opens a `prevention_breach` incident and alerts at once. That path exists for manual resolves: make it the only one and cover it with a test.
+2. Generic incidents group by step and failure reason, not by form (SPEC 3). The generic entity key for routing stays the reason; for the other steps it is the step alone. Expect one routing incident for the unassigned queue where there were two. Update `test_oracle.py` and the rule tests; the replay to 2026-10-08 must still give 808 unworked and 32 excluded.
+3. `GET /api/opportunities` (contract above). Plain code over the trace: activity inside the window and no status change.
+4. Do not touch the learning loop; S3 owns it.
+
+### S3 (learning mode, agent and delivery)
+
+1. Replace the learning loop's scope and hypothesis steps with the method of SPEC section 12, steps 1 to 5. Remove `search_cuts` from the learning path (S2's seeded `IncidentDetail.scope` keeps using it) and retire the investigator's free-form hypothesis step in favor of the proposer, refine and rater calls. Keep everything from SPEC step 6 on exactly as it is: the proposal with its catalog check and backtest, approval, the fix confirmation, 30 monitoring days and the breach incident.
+2. New tables and the `WatchItem` API (contract above). The re-check each tick is plain code; a model call happens only when the scan finds a segment not on the list, at most once per tick. A dismissed item records the input that disproved it.
+3. Models: `gpt-4.1-mini`, temperature 0, 60 s timeout, traced in LangSmith, cached by the hash of their inputs like diagnoses. Tests use a stub that returns fixed JSON. The proposer's column groups and instructions come from SPEC 12 step 3; the groups are data in one module, so columns can be added without touching the prompt.
+4. Constants in `app/constants.py`: `WATCH_MIN = 5`, `WATCH_CONFIDENCE = 0.5`, `PROMOTE_MIN = 15`, `OVERLAP_DROP = 0.85`.
+5. Grade it: extend `test_oracle.py` with the newsletter pattern (starts 2026-06-30), the tier pattern (starts 2026-07-01; tier D or not set, priority not P1, any form but the newsletter) and customers never worked. For each: the day it reached the watchlist, the day it was promoted, the date error (target 7 days or less), and the count of watch items that matched nothing known. Report the numbers.
+6. Slack follow-ups (SPEC 5): a follow-up in a thread never repeats the first message. It says what changed in one or two lines ("Still open after 4 days, 61 findings now, was 52", "The 24-hour SLA passed", "A finding arrived 3 days after the fix"). Use S3's existing `thread_ref`; the email follows the same text.
+7. The two generic step-failure incidents get the same pipeline, restricted to the failing inputs, as the cause finder when no rule explains them (the table's `step_failed` column).
+
+### S4 (UI)
+
+1. Time-travel button: replace the DeLorean with `docs/requests/assets/time-travel.png`, same size and place.
+2. Sidebar logo and favicon: `docs/requests/assets/funnel-doctor-icon.png` replaces the icon left of "Funnel Doctor", at the same size, and is the site's favicon (`web/app/icon.png`; remove the old `favicon.ico`).
+3. Time-travel bar: remove the empty space where the slider was; the bar is as wide as its content.
+4. Frontier back buttons: previous Monday and previous day work and call `POST /api/sim/rewind`. Ask first (a dialog: "This erases everything after <date>. Alerts will be sent again when you advance."). After it succeeds, if `as_of` is later than the new frontier, set `as_of` to the frontier. Update the buttons' titles.
+5. Incidents page: three tabs. `Incidents` (as now), `Watchlist` (the `WatchItem` list: segment text, start date, counts, rating, status badge; a dismissed item shows its reason and the input that disproved it; promoted items link to their incident; filter by status) and `Opportunities` (the weekly counts and samples). In seeded mode the Watchlist tab shows an empty state saying the watchlist belongs to learning mode.
+6. System page: a new tab `How it works`. Vitor presents from it. S4 builds it from `docs/how-it-works.md` (the director adds it in a separate PR; start with the structure and fill it in when it merges). It has the same figures as the artifact page: the six steps and incident grouping, the learning mode method, the model calls table and the thresholds table.
+7. Use the mock data until S3's and S2's endpoints merge.
+
+### S5 (infra)
+
+Nothing until the code is merged and Vitor is happy locally. Then: PR `dev` after CI, a hosted replay to 2026-10-08 on dev, the verify and screenshots, and a report. `prod` waits for Vitor.
+
+### Director
+
+I rewrite the artifact page (seeded structure, the method with its rules, the query) and write `docs/how-it-works.md`.
