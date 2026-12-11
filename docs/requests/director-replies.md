@@ -334,7 +334,7 @@ Contract (director, new in this round; regenerate `docs/openapi.json` and `web/l
 3. Time-travel bar: remove the empty space where the slider was; the bar is as wide as its content.
 4. Frontier back buttons: previous Monday and previous day work and call `POST /api/sim/rewind`. Ask first (a dialog: "This erases everything after <date>. Alerts will be sent again when you advance."). After it succeeds, if `as_of` is later than the new frontier, set `as_of` to the frontier. Update the buttons' titles.
 5. Incidents page: three tabs. `Incidents` (as now), `Watchlist` (the `WatchItem` list: segment text, start date, counts, rating, status badge; a dismissed item shows its reason and the input that disproved it; promoted items link to their incident; filter by status) and `Opportunities` (the weekly counts and samples). In seeded mode the Watchlist tab shows an empty state saying the watchlist belongs to learning mode.
-6. System page: a new tab `How it works`. Vitor presents from it. S4 builds it from `docs/how-it-works.md` (the director adds it in a separate PR; start with the structure and fill it in when it merges). It has the same figures as the artifact page: the six steps and incident grouping, the learning mode method, the model calls table and the thresholds table.
+6. System page: a new tab `How it works`. Vitor presents from it. S4 builds it from `docs/how-it-works.md` and the two SVG figures in `docs/how-it-works/` (merged). It has the same figures as the artifact page: the six steps and incident grouping, the learning mode method, the model calls table and the thresholds table.
 7. Use the mock data until S3's and S2's endpoints merge.
 
 ### S5 (infra)
