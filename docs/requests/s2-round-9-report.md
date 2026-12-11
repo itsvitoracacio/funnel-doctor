@@ -1,6 +1,6 @@
 # S2 round 9 report
 
-All five items done. Full suite: 206 passed, ruff clean. New tests: `api/tests/test_round9.py` (14), `test_round9_breach.py` (2). Not checked: browser, Neon, live model. Apply migrations `004_sim_end.sql` and `005_incident_groups.sql` before the deploy (`scripts/db.sh migrate`).
+All five items done, plus round 9b (below). Full suite: 207 passed, ruff clean. New tests: `api/tests/test_round9.py` (14), `test_round9_breach.py` (2). Not checked: browser, Neon, live model. Apply migrations `004_sim_end.sql` and `005_incident_groups.sql` before the deploy (`scripts/db.sh migrate`).
 
 ## 1. Incidents by root cause: done
 
@@ -61,3 +61,24 @@ The weekly chart's last week turns final. Corrected series for that week: 22 cre
 ## 5. Tests: done
 
 Grouping and titles, group keys, one incident per known cause, id sequence and total, attach after a quiet stretch, 15-rule only for opening, quiet auto-resolve vs trickle, prevention breach, free-mail counts and reason, replay end, last weekly week final. Existing tests updated for one incident per cause, 800 failed and 48 `mql_created` failures at 09-30, 191 ticks and 28 weeks.
+
+## Round 9b: generic incidents on system steps only: done
+
+Generic incidents open only for `capture`, `mql_created`, `routed` and `notified` (`SYSTEM_STEPS` in `engine/rules.py`). A failure at `sales_activity` or `status_updated` never opens or joins a generic incident; those rows stay `unworked` in Monitor and in the counts. The 28-day opening window, attach at any rate, `prevention_breach` and the three known-cause incidents are unchanged. SPEC section 3 updated.
+
+Seeded mode, full replay to 2026-10-08:
+
+| | Before 9b (28 days) | After 9b |
+|---|---|---|
+| Incidents | 10 | 6 |
+| INC-001 | Sales activity: webinar form (04-23) | queue, 2026-05-19 |
+| INC-002 | Sales activity: buyers guide (04-28) | list import, 2026-05-19 |
+| INC-003 | Sales activity: newsletter (04-30) | queue, 2026-07-16 |
+| INC-004 | Sales activity: sanctions report (05-18) | 1a, 2 v2 forms |
+| INC-005 | queue, 2026-05-19 | 3a |
+| INC-006 | list import, 2026-05-19 | 2b |
+| INC-007 | queue, 2026-07-16 | none |
+| INC-008 to INC-010 | 1a, 3a, 2b | none |
+| Known causes | 1a, 3a, 2b: 48, 61, 28 findings | unchanged |
+
+Unworked and excluded counts at 2026-10-08 are unchanged (808 and 32).

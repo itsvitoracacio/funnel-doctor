@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app.constants import SIM_END
 from app.engine import runner
 from app.engine.grouping import group_title
+from app.engine.rules import SYSTEM_STEPS
 from app.main import app
 from app.pipeline.source import load_snapshot
 from app.pipeline.trace import describe_steps, to_summary, trace_all
@@ -74,7 +75,7 @@ def test_titles_name_the_group():
 def test_ids_stay_one_sequence_and_the_total_is_small(full):
     ids = [r["incident_id"] for r in full.execute("SELECT incident_id FROM incidents ORDER BY incident_id")]
     assert ids == [f"INC-{n:03d}" for n in range(1, len(ids) + 1)]
-    assert len(ids) <= 15  # the 28-day window opens no more than 15 incidents over the whole history
+    assert len(ids) == 6
 
 
 def test_the_event_list_shows_one_incident_for_every_form_of_the_group(full):
@@ -116,6 +117,27 @@ def test_findings_attach_to_the_open_incident_after_a_quiet_stretch(full):
         ]
         gaps += [b - a for a, b in zip(ts, ts[1:], strict=False)]
     assert gaps and max(gaps) >= timedelta(days=7)  # attached at any rate, not only inside a 7-day window
+
+
+def test_generic_incidents_cover_system_steps_only(full):
+    rows = full.execute(
+        "SELECT incident_id, cause_id, step, opened_at::date d FROM incidents ORDER BY incident_id"
+    ).fetchall()
+    assert [(r["cause_id"], str(r["d"])) for r in rows] == [
+        ("generic:routed", "2026-05-19"),
+        ("generic:notified", "2026-05-19"),
+        ("generic:routed", "2026-07-16"),
+        ("1a", "2026-08-07"),
+        ("3a", "2026-08-18"),
+        ("2b", "2026-09-01"),
+    ]
+    assert {r["step"] for r in rows if r["cause_id"].startswith("generic")} <= set(SYSTEM_STEPS)
+    # sales_activity failures stay unworked rows in the counts, with no incident
+    snap = load_snapshot(full, LAST)
+    sa = [t for t in trace_all(snap).values() if t.failed_step == "sales_activity"]
+    attached = {r["item_id"] for r in full.execute("SELECT item_id FROM incident_findings")}
+    assert sa and not {t.item.item_id for t in sa} & attached
+    assert all(to_summary(t).outcome == "unworked" for t in sa)
 
 
 def test_the_fifteen_findings_rule_is_for_opening_only(full):
