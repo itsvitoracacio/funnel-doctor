@@ -715,6 +715,12 @@ export interface components {
             priority?: ("P1" | "P2") | null;
             /** Window End */
             window_end?: string | null;
+            /**
+             * Incident Ids
+             * @description Incidents (any status) whose findings include this row
+             * @default []
+             */
+            incident_ids: string[];
             /** Steps */
             steps: {
                 [key: string]: "ok" | "failed" | "pending" | "skipped";
@@ -795,6 +801,12 @@ export interface components {
             priority?: ("P1" | "P2") | null;
             /** Window End */
             window_end?: string | null;
+            /**
+             * Incident Ids
+             * @description Incidents (any status) whose findings include this row
+             * @default []
+             */
+            incident_ids: string[];
             /** Steps */
             steps: {
                 [key: string]: "ok" | "failed" | "pending" | "skipped";
@@ -1177,6 +1189,11 @@ export interface components {
         ProposalDecision: {
             /** Actor */
             actor: string;
+            /**
+             * Part
+             * @description Which part is decided; null means both (legacy)
+             */
+            part?: ("prevention" | "fix") | null;
             /**
              * Reason
              * @description Required on reject
