@@ -31,6 +31,15 @@ ALTERNATIVES = 5
 SEED = 12
 
 # Columns that identify or label a row; never conditions of a cut.
+# Columns that say whether a link or a record exists (an account, a territory change, an inactive or former owner),
+# as opposed to columns that hold a value of it (status, tier, segment). On a tie the structural one explains better.
+STRUCTURAL = {
+    "has_account",
+    "account_has_territory_change",
+    "owner_inactive_at_assignment",
+    "owner_is_old_ad",
+}
+
 META = {"item_id", "ts", "outcome", "judged", "unworked", "unexplained"}
 
 
@@ -247,8 +256,16 @@ def _to_cut(
 
 def _rank(item: tuple) -> tuple:
     conds, _mask, _start, support, total = item
-    # cleanest first, then widest: a cut with every input unworked beats a bigger one that is 96% unworked
-    return (-round(support / total, 2), -support, len(conds), [(c.dimension, c.value) for c in conds])
+    # cleanest first, then widest: a cut with every input unworked beats a bigger one that is 96% unworked.
+    # Same purity and same support: the cut on a structural feature wins, then the one with fewer conditions.
+    structural = sum(c.dimension in STRUCTURAL for c in conds) / len(conds)
+    return (
+        -round(support / total, 2),
+        -support,
+        -structural,
+        len(conds),
+        [(c.dimension, c.value) for c in conds],
+    )
 
 
 def search_cuts(

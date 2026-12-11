@@ -78,3 +78,24 @@ def test_search_is_deterministic():
     rows = _rows(900, lambda r, i, rng: r["channel"] == "slack" and r["region"] == "emea")
     a, b = search_cuts(rows), search_cuts(list(reversed(rows)))
     assert [s.cut.model_dump() for s in a.cuts] == [s.cut.model_dump() for s in b.cuts]
+
+
+def test_structural_cut_beats_attribute_cut_on_a_tie():
+    """`has_account = false` and `customer_status = none` hold the same rows; the structural one must win."""
+    rows = _rows(600, lambda r, i, rng: False)
+    for i, r in enumerate(rows):
+        orphan = i % 5 == 0 and i >= 100
+        r["has_account"] = not orphan
+        r["customer_status"] = "none" if orphan else rng_status(i)
+        r["unexplained"] = r["unworked"] = orphan
+    res = search_cuts(rows)
+    top = res.cuts[0].cut
+    assert [(c.dimension, c.value) for c in top.conditions] == [("has_account", "false")]
+    assert res.cuts[0].alternatives and any(
+        [(c.dimension, c.value) for c in a.conditions] == [("customer_status", "none")]
+        for a in res.cuts[0].alternatives
+    )
+
+
+def rng_status(i: int) -> str:
+    return ["Customer", "Prospect"][i % 2]
