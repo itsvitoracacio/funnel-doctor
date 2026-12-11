@@ -40,6 +40,7 @@ for env in prod dev; do
   put api LANGSMITH_TRACING true "$env"
   put api LANGSMITH_PROJECT "funnel-doctor-$env" "$env"
   put api LANGSMITH_API_KEY "$(sec LANGSMITH_API_KEY)" "$env"
+  put api DETECTION_MODE "${DETECTION_MODE:-seeded}" "$env"
   put api OPENAI_MODEL "${OPENAI_MODEL:-gpt-4.1-mini}" "$env"
   put api ALERT_EMAIL_FROM "${ALERT_EMAIL_FROM:-Funnel Doctor <onboarding@resend.dev>}" "$env"
   put api OPENAI_API_KEY "$(sec OPENAI_API_KEY)" "$env"

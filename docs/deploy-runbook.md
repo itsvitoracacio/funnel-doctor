@@ -101,6 +101,19 @@ Before the demo and the rehearsal:
 - Database: nothing to roll back. `scripts/db.sh reset-state <url>` empties the derived tables, and the simulator can backfill again (`docs/ops.md`, "Backfilling a database from a laptop").
 - Back to Vercel: set `PROD_API_URL` back, merge PR #19 after the limit lifts, and follow `ops.md`.
 
+## Vercel freeze switch
+
+While frozen, no Vercel build starts for any branch, `dev` and `prod` included. It is the project's ignored build step, set to `exit 0`, one setting per project, changed through the API (no push, no deploy):
+
+```bash
+scripts/deploy-freeze.sh status    # reads both projects back from the API
+scripts/deploy-freeze.sh freeze    # now: nothing builds
+scripts/deploy-freeze.sh open      # deploy day: dev and prod always build
+scripts/deploy-freeze.sh normal    # afterwards: dev and prod build only when their own folder changed
+```
+
+Every call reads the setting back and exits non-zero if the API does not hold what was asked for. Skipped builds create no deployment and do not count against the deployment limit. The single deploy is in `docs/deploy-day.md`.
+
 ## What Vitor must click
 
 1. Pick a Netlify site name (for example `funnel-doctor`) and check that `https://<name>.netlify.app` is free.
