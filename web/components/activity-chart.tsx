@@ -92,7 +92,18 @@ export function ActivityChart({ day, onDay }: { day: string; onDay: (d: string |
         const select = (d: string | undefined) => d && onDay(d === day ? null : d);
         return (
           <div>
-            <div className="mb-1 flex justify-end text-xs text-muted-foreground">last {WINDOW_DAYS} days</div>
+            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              {KEYS.map((k) => (
+                <span key={k} className="flex cursor-default items-center gap-1.5" onMouseEnter={() => setHot(k)} onMouseLeave={() => setHot(null)}>
+                  <span className="inline-block size-2 rounded-[2px]" style={{ background: config[k].color }} />
+                  {config[k].label}
+                </span>
+              ))}
+              <span>▾ incident opened or alerts sent</span>
+            </div>
+              <span>last {WINDOW_DAYS} days</span>
+            </div>
             <ChartContainer config={config} className="h-40 w-full" role="img" aria-label="daily inputs by verdict">
               <ComposedChart data={data} margin={{ left: 0, right: 0, top: 14 }} barCategoryGap="12%" onClick={(st) => select(st?.activeLabel as string | undefined)}>
                 <CartesianGrid vertical={false} strokeOpacity={0.4} />
@@ -111,16 +122,6 @@ export function ActivityChart({ day, onDay }: { day: string; onDay: (d: string |
                 <Line yAxisId="m" dataKey="mark" stroke="none" dot={<Marker />} activeDot={false} isAnimationActive={false} legendType="none" tooltipType="none" />
               </ComposedChart>
             </ChartContainer>
-            <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-              {KEYS.map((k) => (
-                <span key={k} className="flex cursor-default items-center gap-1.5" onMouseEnter={() => setHot(k)} onMouseLeave={() => setHot(null)}>
-                  <span className="inline-block size-2 rounded-[2px]" style={{ background: config[k].color }} />
-                  {config[k].label}
-                </span>
-              ))}
-              <span>▾ incident opened or alerts sent</span>
-              <span>/ column cut off at the top; its true total is printed above it</span>
-            </div>
           </div>
         );
       }}
