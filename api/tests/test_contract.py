@@ -40,11 +40,19 @@ AS_OF = "2026-09-30T00:00:00Z"
         "/api/alerts",
         "/api/health/heartbeats",
         "/api/events/S01102?as_of=2026-09-30T23:59:59Z",
-        f"/api/incidents/INC-3a-mql-emea?as_of={AS_OF}",
     ],
 )
 def test_get_ok(path):
     assert client.get(path).status_code == 200
+
+
+def _inc_3a() -> str:
+    rows = client.get(f"/api/incidents?as_of={AS_OF}").json()
+    return next(r["incident_id"] for r in rows if r["cause_id"] == "3a")
+
+
+def test_incident_detail_ok():
+    assert client.get(f"/api/incidents/{_inc_3a()}?as_of={AS_OF}").status_code == 200
 
 
 def test_time_travel_filters_incidents():
@@ -61,7 +69,7 @@ def test_time_travel_filters_incidents():
 def test_post_endpoints():
     assert client.post("/api/sim/advance", json={"to": AS_OF}).status_code == 200
     assert client.post("/api/health/deep").status_code == 200
-    assert client.post("/api/incidents/INC-3a-mql-emea/acknowledge").status_code == 200
+    assert client.post(f"/api/incidents/{_inc_3a()}/acknowledge").status_code == 200
 
 
 def test_stub_agent():
