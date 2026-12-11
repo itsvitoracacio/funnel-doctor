@@ -13,9 +13,10 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 const MockNote = () => <div className="mb-2 text-xs text-muted-foreground">Sample data: the endpoint is not live yet.</div>;
 
 export function WatchlistTab() {
-  const { asOf } = useClock();
+  const { asOf, sim } = useClock();
   const qs = useQueryState();
   const status = qs.get("wstatus");
+  const mode = (sim as { detection_mode?: "seeded" | "learning" } | null)?.detection_mode;
   const q = useWatchlist(asOf, status);
   const openInput = (id: string) => qs.set({ event: id }, { push: true });
   return (
@@ -31,7 +32,7 @@ export function WatchlistTab() {
       {q.mock && <MockNote />}
       <Load
         q={q}
-        empty={status ? `no ${status} items` : "The watchlist belongs to learning mode. Seeded mode keeps no list of suspected patterns."}
+        empty={status ? `no ${status} items` : mode === "learning" ? "nothing on the watchlist yet" : "The watchlist belongs to learning mode. Seeded mode keeps no list of suspected patterns."}
         isEmpty={(d) => d.length === 0}
       >
         {(rows) => (
@@ -102,7 +103,6 @@ export function OpportunitiesTab() {
   const q = useOpportunities(asOf);
   return (
     <div className="pt-4">
-      {q.mock && <MockNote />}
       <Load q={q} empty="no opportunities at this time" isEmpty={(d) => d.weeks.length === 0}>
         {(d) => (
           <div className="overflow-x-clip">
@@ -118,14 +118,14 @@ export function OpportunitiesTab() {
                 </tr>
               </thead>
               <tbody>
-                {d.weeks.map((w) => (
+                {[...d.weeks].reverse().map((w) => (
                   <tr key={w.week_start} className="align-top">
                     <td className="whitespace-nowrap px-4 py-3">{fmtDay(w.week_start)}</td>
                     <td className="px-4 py-3">{w.count}</td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-x-3 gap-y-1">
-                        {w.samples.map((s) => (
-                          <button key={s.item_id} type="button" className="underline-offset-4 hover:underline" onClick={() => qs.set({ event: s.item_id }, { push: true })}>
+                        {w.sample_items.map((s) => (
+                          <button key={s.item_id} type="button" className="underline-offset-4 hover:underline" title={s.contact_email ?? undefined} onClick={() => qs.set({ event: s.item_id }, { push: true })}>
                             {s.item_id}
                           </button>
                         ))}

@@ -22,12 +22,6 @@ export type WatchItem = {
   promoted_incident_id: string | null;
 };
 
-/** GET /api/opportunities (round 13 contract; the exact shape is pending S2, see docs/requests/s4-opportunities-shape.md). */
-export type Opportunities = {
-  total: number;
-  weeks: { week_start: string; count: number; samples: { item_id: string; email?: string | null; last_activity_at?: string | null }[] }[];
-};
-
 const cut = (where_text: string, support: number, total: number, starts_at: string, conditions: S["Cut"]["conditions"]): WatchItem["segment"] => ({
   where_text,
   conditions,
@@ -116,16 +110,6 @@ const MOCK_WATCH: WatchItem[] = [
   },
 ];
 
-const MOCK_OPP: Opportunities = {
-  total: 23,
-  weeks: [
-    { week_start: "2026-09-28", count: 6, samples: ["itm_01021", "itm_01034", "itm_01040", "itm_01047", "itm_01052"].map((item_id) => ({ item_id })) },
-    { week_start: "2026-09-21", count: 9, samples: ["itm_00977", "itm_00981", "itm_00990", "itm_00998", "itm_01003"].map((item_id) => ({ item_id })) },
-    { week_start: "2026-09-14", count: 5, samples: ["itm_00921", "itm_00925", "itm_00930", "itm_00938", "itm_00941"].map((item_id) => ({ item_id })) },
-    { week_start: "2026-09-07", count: 3, samples: ["itm_00880", "itm_00884", "itm_00890"].map((item_id) => ({ item_id })) },
-  ],
-};
-
 /** Serve the real endpoint; fall back to the mock only when it does not exist yet (404). */
 function useWithMock<T>(real: Async<T>, mock: () => T): Async<T> & { mock: boolean } {
   const missing = !!real.error && real.error.startsWith("404");
@@ -138,6 +122,5 @@ export function useWatchlist(asOf: string | undefined, status: string | null) {
 }
 
 export function useOpportunities(asOf: string | undefined) {
-  const real = useApi<Opportunities>("/api/opportunities", { as_of: asOf });
-  return useWithMock(real, () => ({ ...MOCK_OPP, weeks: MOCK_OPP.weeks.filter((w) => !asOf || w.week_start <= asOf.slice(0, 10)) }));
+  return useApi<S["Opportunities"]>("/api/opportunities", { as_of: asOf });
 }
