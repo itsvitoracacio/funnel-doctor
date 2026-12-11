@@ -1,22 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useClock } from "@/lib/hooks";
 import { post, refresh, type S } from "@/lib/api";
 import {
   SIM_END,
   SIM_START,
-  TOTAL_DAYS,
   addDays,
   asOfIso,
   clampDay,
   dayIndex,
   dayMs,
-  toDay,
 } from "@/lib/time";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Slider } from "@/components/ui/slider";
 
 /** Advance the simulation up to the end of `day`. */
 export async function advanceTo(day: string, deliver: boolean) {
@@ -27,40 +24,25 @@ export async function advanceTo(day: string, deliver: boolean) {
   refresh();
 }
 
-const SPEEDS = [
-  { label: "½×", ms: 1800 },
-  { label: "1×", ms: 900 },
-  { label: "2×", ms: 450 },
-  { label: "4×", ms: 225 },
-];
-
 /** Days since Monday: 0 for a Monday. */
 const sinceMonday = (d: string) => (new Date(dayMs(d)).getUTCDay() + 6) % 7;
 export const prevMonday = (d: string) => addDays(d, -(sinceMonday(d) || 7));
 export const nextMonday = (d: string) => addDays(d, 7 - sinceMonday(d));
 
-/** The time-travel controls: previous/next Monday and day, slider, date, play + speed. Going past the frontier asks first. */
+/** The time-travel controls: previous/next Monday and day, date. Going past the frontier asks first. */
 export function TimeBar() {
   const c = useClock();
-  const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(1);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [slider, setSlider] = useState<number | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [send, setSend] = useState(false);
-  const dayRef = useRef(c.day);
-  useEffect(() => {
-    dayRef.current = c.day;
-  }, [c.day]);
   const frontierDay = c.sim?.frontier.slice(0, 10) ?? SIM_END;
 
   /** Move the view; past the frontier it stops and asks before advancing the simulation. */
   const go = (day: string) => {
     const d = clampDay(day);
     if (c.sim && asOfIso(d) > c.sim.frontier) {
-      setPlaying(false);
-      setSend(false);
+            setSend(false);
       setErr(null);
       setPending(d);
     } else {
@@ -73,8 +55,7 @@ export function TimeBar() {
   const advance = (day: string) => {
     const d = clampDay(day);
     if (d <= frontierDay) return;
-    setPlaying(false);
-    setSend(false);
+        setSend(false);
     setErr(null);
     setPending(d);
   };
@@ -93,17 +74,6 @@ export function TimeBar() {
       setBusy(false);
     }
   };
-
-  useEffect(() => {
-    if (!playing) return;
-    const id = setInterval(() => {
-      const next = addDays(dayRef.current, 1);
-      if (next > SIM_END) return setPlaying(false);
-      go(next);
-    }, SPEEDS[speed].ms);
-    return () => clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, speed, c.sim]);
 
   const from = addDays(frontierDay, 1);
   const days = pending ? dayIndex(pending) - dayIndex(frontierDay) : 0;
@@ -222,37 +192,7 @@ export function TimeBar() {
           Mon »
         </Button>
       </div>
-      <div className="flex basis-full flex-wrap items-center gap-x-2 gap-y-2">
-        <Slider
-          aria-label="as of day"
-          className="min-w-32 flex-1 basis-40"
-          min={0}
-          max={TOTAL_DAYS}
-          step={1}
-          value={[slider ?? dayIndex(c.day)]}
-          onValueChange={(v) => setSlider(v[0])}
-          onValueCommit={(v) => {
-            setSlider(null);
-            go(toDay(dayMs(SIM_START) + v[0] * 86_400_000));
-          }}
-        />
-        <Button
-          variant={playing ? "secondary" : "ghost"}
-          size="xs"
-          aria-label={playing ? "pause" : "play one day at a time"}
-          onClick={() => setPlaying((p) => !p)}
-          disabled={!playing && c.day >= SIM_END}
-        >
-          {playing ? "❚❚ pause" : "▶ play"}
-        </Button>
-        <Button
-          variant="ghost"
-          size="xs"
-          aria-label="play speed"
-          onClick={() => setSpeed((s) => (s + 1) % SPEEDS.length)}
-        >
-          {SPEEDS[speed].label}
-        </Button>
+      <div className="flex basis-full flex-wrap items-center gap-x-2 gap-y-2 empty:hidden">
         {c.explicit && (
           <Button variant="ghost" size="xs" onClick={c.clear}>
             now
