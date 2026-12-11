@@ -13,7 +13,7 @@ PR #79. Branch `feat/s3-round13`.
 | 5. Grade: day on the watchlist, day promoted, date error, extra items | Partly. Fixed-JSON numbers below. The live run did not finish |
 | 6. Slack follow-ups say only what changed | Done (`compose_followup`, tests in `test_delivery.py`) |
 | 7. Generic step failures through the same pipeline | Done as the loop's `step` target; seeded-mode reading is a question |
-| Rewind support for S1 | `watch.revert_after` written and untested; table names in `s3-to-s1-watchlist.md`. `RESET_AND_REWIND_EXTRA` not edited: it is not on `dev` until #82 merges |
+| Rewind support for S1 | Done: both tables in `RESET_AND_REWIND_EXTRA`, `watch.revert_after` called in `rewind`, `llm_cache` in `KNOWN_APP_TABLES`, two tests in `test_rewind.py` |
 
 ## Oracle numbers
 
@@ -37,7 +37,6 @@ says nothing about what a real model adds.
 - A live run with the real models. It ran 14 minutes, cached 75 proposer, 73 rater and 14 refine answers, and I stopped it
   before it ended. Date error and extra items with real models are unknown.
 - The refine path has no unit test (the one I wrote was wrong and is removed).
-- `watch.revert_after` has no test, and no rewind test with watch items.
 - The Slack follow-up text was not sent to a real Slack.
 - `test_learning_replay.py::test_every_known_cause_gets_a_proposal_whose_check_covers_it` (S2's) is marked xfail: with
   the stub models (no model) 1a and 3a are not found. The fixed-JSON oracle test covers them.

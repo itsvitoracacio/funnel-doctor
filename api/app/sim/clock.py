@@ -30,7 +30,10 @@ DERIVED_TABLES = (
 # Derived tables with their own virtual-time column that rewind trims, besides the ones it handles by hand (incidents,
 # proposals, checks). A table that does not exist yet is skipped. S3's watchlist tables go here once they exist;
 # `test_rewind_knows_every_derived_table` fails until they do.
-RESET_AND_REWIND_EXTRA: tuple[tuple[str, str], ...] = ()
+RESET_AND_REWIND_EXTRA: tuple[tuple[str, str], ...] = (
+    ("watch_items", "first_seen_at"),
+    ("watch_seen", "seen_at"),
+)
 
 
 class RewindError(Exception):
@@ -247,6 +250,10 @@ def rewind(conn: psycopg.Connection, to: datetime) -> SimState:
         for table, col in RESET_AND_REWIND_EXTRA:
             if conn.execute("SELECT to_regclass(%s) AS t", (table,)).fetchone()["t"]:
                 conn.execute(f"DELETE FROM {table} WHERE {col} > %s", (cutoff,))
+        from app.learning import watch  # S3's: watch items decided after the day are suspected again
+
+        if conn.execute("SELECT to_regclass('watch_items') AS t").fetchone()["t"]:
+            watch.revert_after(conn, cutoff)
         conn.execute("UPDATE sim_state SET frontier = %s, updated_at = now() WHERE id = 1", (cutoff,))
         conn.commit()
     except BaseException:
