@@ -19,7 +19,12 @@ StepStatus = Literal[
 ItemType = Literal["form_submission", "list_import"]
 Verdict = Literal["healthy", "in_progress", "failed"]
 Severity = Literal["critical", "high", "medium"]
-IncidentStatus = Literal["open", "acknowledged", "resolved"]
+RowHealth = Literal[
+    "healthy", "failed"
+]  # did a process step break (capture to sales_activity, plus any added check)?
+RowOutcome = Literal["within_window", "worked", "unworked"]  # did the status move off MQL within the window?
+IncidentStatus = Literal["open", "acknowledged", "resolved", "monitoring", "archived"]
+IncidentKind = Literal["incident", "prevention_breach"]
 
 
 # ---------- shared ----------
@@ -56,8 +61,19 @@ class EventSummary(BaseModel):
     priority: Literal["P1", "P2"] | None = None
     window_end: datetime | None = None
     steps: dict[Step, StepStatus]
-    verdict: Verdict
+    verdict: Verdict = Field(
+        description="Legacy three-way verdict. The table shows `health` and `outcome` instead."
+    )
+    health: RowHealth = Field(
+        description="failed when any of capture, mql_created, routed, notified, sales_activity failed, or an added check failed"
+    )
+    outcome: RowOutcome = Field(
+        description="worked = status moved off MQL within the window; unworked = it did not (or the input never became an MQL); within_window = still open"
+    )
     failed_step: Step | None = None
+    failed_checks: list[str] = Field(
+        default=[], description="check_ids of added checks that failed on this row"
+    )
     cause_id: str | None = None
     incident_id: str | None = None
 
@@ -99,8 +115,22 @@ class StepResult(BaseModel):
     lookups: list[Lookup] = []
 
 
+class CheckResult(BaseModel):
+    """One added check (learned by the system) evaluated on one input. Shown in the row panel after the six steps."""
+
+    check_id: str
+    name: str
+    status: Literal["ok", "failed", "pending", "not_applicable"]
+    active_from: datetime = Field(
+        description="Virtual time the check went live; it is evaluated on older rows too"
+    )
+    reason: str | None = None
+    lookups: list[Lookup] = []
+
+
 class EventDetail(EventSummary):
     steps_detail: list[StepResult]
+    check_results: list[CheckResult] = []
     incident: "IncidentSummary | None" = None
 
 
@@ -118,11 +148,19 @@ class IncidentSummary(BaseModel):
     entity_key: str
     step: Step
     title: str
+    kind: IncidentKind = "incident"
+    check_id: str | None = Field(default=None, description="prevention_breach only: the check that fired")
     severity: Severity
     status: IncidentStatus
     opened_at: datetime
     acknowledged_at: datetime | None = None
+    acknowledged_by: str | None = None
     resolved_at: datetime | None = None
+    resolved_by: str | None = None
+    monitoring_until: datetime | None = Field(
+        default=None,
+        description="Set when a prevention check is live: after resolved_at the status is monitoring until this time, then archived",
+    )
     affected_count: int = Field(description="Findings with found_at <= as_of")
     value_at_stake_usd: float
     sla: SlaStatus
@@ -158,6 +196,7 @@ class TimelineEntry(BaseModel):
 
 class IncidentDetail(IncidentSummary):
     diagnosis: Diagnosis | None = None
+    proposal_id: str | None = None
     sample_items: list[EventSummary] = Field(default=[], description="Up to 10 affected items")
     deliveries: list[AlertDelivery] = []
     timeline: list[TimelineEntry] = []
@@ -165,6 +204,9 @@ class IncidentDetail(IncidentSummary):
 
 class IncidentAction(BaseModel):
     note: str | None = None
+    actor: str | None = Field(
+        default=None, description="Name the person typed on first load (browser storage)"
+    )
 
 
 # ---------- weekly report ----------
@@ -243,6 +285,10 @@ class Heartbeat(BaseModel):
 class AdvanceRequest(BaseModel):
     to: datetime
     deliver: bool = Field(default=True, description="False = run detection but do not send alerts (backfill)")
+    auto_approve: bool = Field(
+        default=False,
+        description="Replay only (learning mode): approve every proposal the moment it is made, as actor 'auto'",
+    )
 
 
 class AdvanceResult(BaseModel):
@@ -251,6 +297,106 @@ class AdvanceResult(BaseModel):
     incidents_opened: int
     incidents_resolved: int
     alerts_sent: int
+
+
+# ---------- learning loop: checks, proposals ----------
+class CutCondition(BaseModel):
+    dimension: str = Field(
+        description="Feature-table column, e.g. 'channel', 'owner_active_at_assignment', 'form_id'"
+    )
+    value: str
+
+
+class Cut(BaseModel):
+    """A slice of the unworked inputs (one or two conditions). `purity` is the share of inputs inside it that are unworked."""
+
+    conditions: list[CutCondition] = Field(description="At most two")
+    support: int = Field(description="Unworked inputs inside the cut")
+    total: int = Field(description="All inputs inside the cut, since its start date")
+    purity: float
+    starts_at: datetime | None = Field(default=None, description="First unworked input of the cut")
+    chance_matches: int = Field(
+        description="Pure cuts of the same size found when the unworked labels are shuffled (false-discovery count)"
+    )
+
+
+class Hypothesis(BaseModel):
+    statement: str
+    verdict: Literal["supported", "refuted", "inconclusive"]
+    evidence: list[Lookup] = []
+
+
+class Backtest(BaseModel):
+    as_of: datetime
+    caught: int = Field(description="Past unworked inputs the check would have flagged")
+    false_positives: int = Field(description="Past worked inputs the check would have flagged")
+    earliest_catch_lead_hours: float | None = Field(
+        default=None,
+        description="How long before the response window closed the check would have fired, on average",
+    )
+
+
+class Check(BaseModel):
+    check_id: str = Field(description="CHK-001 ...")
+    name: str
+    template: str = Field(description="Catalog template id, e.g. 'delivery_failed', 'owner_inactive'")
+    params: dict[str, Any] = {}
+    status: Literal["baseline", "proposed", "active", "retired"]
+    active_from: datetime | None = None
+    proposal_id: str | None = None
+    fired_count: int = Field(default=0, description="Inputs flagged at as_of")
+
+
+class ProposalPart(BaseModel):
+    """Prevention or fix. `internal` parts are applied by the system on approve; `external` ones wait for a person."""
+
+    description: str
+    owner: Literal["internal", "external"]
+    status: Literal["proposed", "applied", "awaiting_confirmation", "confirmed", "rejected"]
+    request_text: str | None = Field(
+        default=None, description="external: the message to send to the owning team"
+    )
+    affected_rows: int | None = None
+    done_by: str | None = None
+    done_at: datetime | None = None
+
+
+class MonitoringStatus(BaseModel):
+    days_total: int
+    days_checked: int
+    breaches: int
+
+
+class Proposal(BaseModel):
+    proposal_id: str = Field(description="PRP-001 ...")
+    incident_id: str | None = None
+    created_at: datetime
+    scoped: bool = Field(
+        description="False = no pure cut of one or two conditions was found; a person takes over"
+    )
+    scope: Cut | None = None
+    alternatives: list[Cut] = Field(default=[], description="Runner-up cuts the search shortlisted")
+    hypotheses: list[Hypothesis] = []
+    check: Check | None = None
+    backtest: Backtest | None = None
+    prevention: ProposalPart | None = None
+    fix: ProposalPart | None = None
+    status: Literal["proposed", "approved", "rejected"]
+    decided_by: str | None = None
+    decided_at: datetime | None = None
+    reject_reason: str | None = None
+    monitoring: MonitoringStatus | None = None
+    trace_url: str | None = Field(default=None, description="LangSmith run URL")
+
+
+class ProposalDecision(BaseModel):
+    actor: str
+    reason: str | None = Field(default=None, description="Required on reject")
+
+
+class ProposalConfirm(BaseModel):
+    actor: str
+    part: Literal["prevention", "fix"]
 
 
 EventDetail.model_rebuild()
