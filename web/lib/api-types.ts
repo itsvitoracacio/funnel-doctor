@@ -1143,7 +1143,10 @@ export interface components {
         };
         /** Opportunities */
         Opportunities: {
-            /** Weeks */
+            /**
+             * Weeks
+             * @description Oldest first, every week from the first of the replay to as_of, zero counts included
+             */
             weeks: components["schemas"]["OpportunityWeek"][];
             /** Total */
             total: number;
