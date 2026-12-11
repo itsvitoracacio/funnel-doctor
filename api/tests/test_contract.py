@@ -20,7 +20,7 @@ def backfilled():
     if get_settings().app_env != "local":
         pytest.skip("contract test resets sim state; run it with APP_ENV=local")
     assert client.post("/api/sim/reset").status_code == 200
-    r = client.post("/api/sim/advance", json={"to": "2026-10-01T00:00:00Z", "deliver": False})
+    r = client.post("/api/sim/advance", json={"to": "2026-10-09T00:00:00Z", "deliver": False})
     assert r.status_code == 200, r.text
 
 
@@ -84,7 +84,7 @@ def test_stub_agent():
 def test_activity_series():
     body = client.get("/api/events/activity?as_of=2026-08-10T23:59:59Z").json()
     days = {d["day"]: d for d in body["days"]}
-    assert len(days) == 183
+    assert len(days) == 191
     assert sum(d["healthy"] + d["in_progress"] + d["failed"] for d in days.values()) > 0
     assert (
         days["2026-09-15"]["healthy"] + days["2026-09-15"]["failed"] + days["2026-09-15"]["in_progress"] == 0

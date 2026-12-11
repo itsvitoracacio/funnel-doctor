@@ -16,7 +16,7 @@ from datetime import UTC, date, datetime, timedelta
 import psycopg
 
 from app.config import get_settings
-from app.constants import P1_FORM_PREFIXES
+from app.constants import FREEMAIL_DOMAINS, P1_FORM_PREFIXES
 
 GRACE = timedelta(minutes=15)  # time the platform gets to react before a missing row counts as a failure
 OUTAGE_LOOKBACK = timedelta(days=14)
@@ -124,6 +124,7 @@ class Snapshot:
     checks: list[LiveCheck] = field(default_factory=list)  # live at as_of, evaluated on every row
     _check_hits: dict = field(default_factory=dict)
     _outage: dict[str, dict] | None = None
+    _freemail_stop: tuple[datetime | None] | None = None
     _traces: dict | None = None
 
     def __post_init__(self) -> None:
@@ -150,6 +151,31 @@ class Snapshot:
             self._check_hits[check.check_id] = run_check(self, check.template, check.params)
         return self._check_hits[check.check_id]
 
+    def freemail_stop(self) -> datetime | None:
+        """Time of the last MQL created for a free-mail contact, as of this snapshot. Free-mail submissions after
+        it are expected not to become MQLs (SPEC 1, outcome `excluded`). None while no free-mail MQL exists."""
+        if self._freemail_stop is None:
+            last = max(
+                (
+                    i.mql.ts
+                    for i in self.items
+                    if i.mql is not None and (i.email or "").split("@")[-1].lower() in FREEMAIL_DOMAINS
+                ),
+                default=None,
+            )
+            self._freemail_stop = (last,)
+        return self._freemail_stop[0]
+
+    def is_freemail_excluded(self, it: Item) -> bool:
+        stop = self.freemail_stop()
+        return (
+            it.mql is None
+            and it.item_type == "form_submission"
+            and stop is not None
+            and it.ts > stop
+            and (it.email or "").split("@")[-1].lower() in FREEMAIL_DOMAINS
+        )
+
     def outage(self) -> dict[str, dict]:
         """R-1a: submission_id -> evidence, for submissions with no MQL on a form that is in an outage.
 
@@ -160,7 +186,7 @@ class Snapshot:
             by_form: dict[str, list[Item]] = {}
             for it in self.items:
                 if it.item_type == "form_submission" and it.mql is None and it.form_id:
-                    if it.ts + GRACE <= self.as_of:
+                    if it.ts + GRACE <= self.as_of and not self.is_freemail_excluded(it):
                         by_form.setdefault(it.form_id, []).append(it)
             found: dict[str, dict] = {}
             for form_id, subs in by_form.items():

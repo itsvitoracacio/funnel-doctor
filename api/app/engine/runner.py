@@ -23,9 +23,10 @@ from psycopg.types.json import Jsonb
 from app.agent.interface import AlertKind, EvidenceBundle
 from app.agent.service import ensure_diagnosis, latest_diagnosis
 from app.delivery.service import dispatch, dispatch_batch
+from app.engine.grouping import group_key, group_title, members_label
 from app.engine.read import incident_detail
 from app.engine.rules import evaluate_all
-from app.engine.severity import escalate, severity_for, sla_for, title_for
+from app.engine.severity import escalate, severity_for, sla_for
 from app.engine.types import Finding
 from app.learning.loop import discover, follow
 from app.pipeline.source import Snapshot, load_snapshot
@@ -35,7 +36,7 @@ from app.schemas import Diagnosis
 log = logging.getLogger(__name__)
 
 GENERIC_MIN_FINDINGS = 15
-GENERIC_WINDOW = timedelta(days=7)
+GENERIC_WINDOW = timedelta(days=28)
 QUIET_TO_RESOLVE = timedelta(days=7)
 CHANGELOG_BEFORE = timedelta(days=14)
 SAMPLE_ITEMS = 5
@@ -210,25 +211,30 @@ def _bundle(
     )
 
 
-def _recovered(snap: Snapshot, cause_id: str, entity_key: str, since: datetime) -> bool:
-    """The rule's condition no longer holds for new events: something after `since` passed where findings used to fail."""
+def _recovered(snap: Snapshot, cause_id: str, entities: list[str], since: datetime) -> bool:
+    """The rule's condition no longer holds for new events: something after `since` passed where findings used to
+    fail. A group has recovered when every member has."""
     if cause_id == "1a":
-        return any(t > since for t in snap.mql_ts_by_form.get(entity_key, []))
+        return all(any(t > since for t in snap.mql_ts_by_form.get(e, [])) for e in entities)
     if cause_id == "3a":
-        return any(
-            n.channel == entity_key and n.delivered and n.sent_at > since for n in snap.notifications.values()
+        return all(
+            any(n.channel == e and n.delivered and n.sent_at > since for n in snap.notifications.values())
+            for e in entities
         )
     if cause_id == "2b":
-        moved = {a for a, cs in snap.changes.items() if any(c.old_ad == entity_key for c in cs)}
-        return any(
-            it.account_id in moved
-            and it.mql is not None
-            and it.mql.ts > since
-            and (r := snap.routing.get(it.mql.mql_id)) is not None
-            and r.assigned_to != entity_key
-            for it in snap.items
-        )
-    return True  # generic: seven quiet days are enough
+        for e in entities:
+            moved = {a for a, cs in snap.changes.items() if any(c.old_ad == e for c in cs)}
+            if not any(
+                it.account_id in moved
+                and it.mql is not None
+                and it.mql.ts > since
+                and (r := snap.routing.get(it.mql.mql_id)) is not None
+                and r.assigned_to != e
+                for it in snap.items
+            ):
+                return False
+        return True
+    return True  # generic: a quiet stretch is enough
 
 
 def run_tick(
@@ -260,17 +266,40 @@ def run_tick(
 
     groups: dict[tuple[str, str], list[Finding]] = defaultdict(list)
     for f in findings:
-        groups[(f.cause_id, f.entity_key)].append(f)
+        groups[(f.cause_id, group_key(snap, f))].append(f)
+
+    def stream(r: dict) -> tuple[str, str]:
+        return (r["cause_id"], r["group_key"] or r["entity_key"])
 
     episodes: dict[tuple[str, str], list[dict]] = defaultdict(list)
     for r in conn.execute("SELECT * FROM incidents ORDER BY opened_at, incident_id"):
-        episodes[(r["cause_id"], r["entity_key"])].append(r)
+        episodes[stream(r)].append(r)
     next_n = next_incident_number(conn)
     attached: dict[tuple[str, str], set[str]] = defaultdict(set)
     for r in conn.execute(
-        "SELECT i.cause_id, i.entity_key, f.item_id FROM incident_findings f JOIN incidents i USING (incident_id)"
+        "SELECT i.cause_id, i.group_key, i.entity_key, f.item_id FROM incident_findings f"
+        " JOIN incidents i USING (incident_id)"
     ):
-        attached[(r["cause_id"], r["entity_key"])].add(r["item_id"])
+        attached[stream(r)].add(r["item_id"])
+
+    # A finding that arrives after a person resolved its incident is a breach of that fix: it goes to a breach
+    # stream of the same group (SPEC 3). Quiet auto-resolves reopen nothing: the 15-findings rule applies again.
+    members: dict[tuple[str, str], list[str]] = {k: [f.entity_key for f in v] for k, v in groups.items()}
+    breach_of: dict[tuple[str, str], str] = {}
+    for key in list(groups):
+        eps = episodes.get(key)
+        if key[1].startswith("breach:") or not eps:
+            continue
+        last = eps[-1]
+        if last["resolved_at"] is not None and last["resolution_kind"] == "manual":
+            later = [f for f in groups.pop(key) if f.found_at > last["resolved_at"]]
+            bkey = (key[0], "breach:" + key[1])
+            groups[bkey] += later
+            members[bkey] = [f.entity_key for f in groups[bkey]]
+            breach_of[bkey] = last["incident_id"]
+    for key, eps in episodes.items():
+        if key[1].startswith("breach:") and eps[-1]["resolved_at"] is not None:
+            breach_of.setdefault(key, eps[-1]["incident_id"])
 
     # Every incident still open, whether or not it has findings this tick (an old one can go quiet and resolve).
     open_now = {
@@ -278,7 +307,7 @@ def run_tick(
     }
     to_open: list[tuple[tuple[str, str], list[Finding]]] = []
     for key in sorted(set(groups) | set(episodes)):
-        cause_id, entity_key = key
+        cause_id, gkey = key
         fs = groups.get(key, [])
         eps = episodes.get(key, [])
         active = open_now.get(key)
@@ -293,15 +322,13 @@ def run_tick(
         if eps and eps[-1]["resolved_at"] is not None:
             fresh = [f for f in fresh if f.found_at > eps[-1]["resolved_at"]]
         generic = cause_id.startswith("generic")
-        if active:
-            if generic:
-                fresh = [f for f in fresh if f.found_at > active["opened_at"] - GENERIC_WINDOW]
+        if active:  # findings of the group attach at any rate; the 15-findings rule is for opening only
             if fresh:
-                _attach(conn, snap, active, fresh, as_of)
+                _attach(conn, snap, active, fresh, members.get(key, []), as_of)
             row = conn.execute(
                 "SELECT * FROM incidents WHERE incident_id = %s", (active["incident_id"],)
             ).fetchone()
-            if _auto_resolve(conn, snap, row, as_of):
+            if _auto_resolve(conn, snap, row, as_of, members.get(key, [])):
                 result.incidents_resolved += 1
                 pending.followups.append((row["incident_id"], "resolved"))
             else:
@@ -315,13 +342,13 @@ def run_tick(
             continue
         to_open.append((key, fresh))
     # Ids follow opening order: earliest first finding first, ties broken by cause and entity (deterministic).
-    for (cause_id, entity_key), fresh in sorted(
-        to_open, key=lambda kv: (min(f.found_at for f in kv[1]), kv[0])
-    ):
+    for key, fresh in sorted(to_open, key=lambda kv: (min(f.found_at for f in kv[1]), kv[0])):
         result.incidents_opened += 1
         iid = incident_id(next_n)
         next_n += 1
-        pending.opened.append(_open(conn, snap, iid, cause_id, entity_key, fresh, as_of))
+        pending.opened.append(
+            _open(conn, snap, iid, key, fresh, members.get(key, []), as_of, breach_of.get(key))
+        )
     if learning:
         for o in follow(conn, snap, as_of) + discover(conn, snap, as_of, auto_approve=auto_approve):
             result.incidents_opened += 1
@@ -381,11 +408,14 @@ def _open(
     conn,
     snap: Snapshot,
     iid: str,
-    cause_id: str,
-    entity_key: str,
+    key: tuple[str, str],
     fs: list[Finding],
+    member_list: list[str],
     as_of: datetime,
+    breach_of: str | None = None,
 ) -> _Opened:
+    cause_id, gkey = key
+    entity_key = members_label(member_list or [f.entity_key for f in fs])
     fs = sorted(fs, key=lambda f: (f.found_at, f.item_id))
     step = fs[0].step
     value = sum(f.value_usd for f in fs)
@@ -397,12 +427,26 @@ def _open(
     if cause_id == "3a":
         n = snap.notifications.get(snap.by_id[fs[0].item_id].mql.mql_id)
         err = n.error if n else None
-    title = title_for(cause_id, entity_key, step, err)
+    title = group_title(cause_id, member_list or [f.entity_key for f in fs], step, err)
+    if breach_of:
+        title = f"Prevention breach: {title}"
     conn.execute(
-        """INSERT INTO incidents (incident_id, cause_id, entity_key, step, title, severity, opened_at,
-                                  sla_ack_hours, sla_resolve_hours)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-        (iid, cause_id, entity_key, step, title, sev, as_of, sla.ack_hours, sla.resolve_hours),
+        """INSERT INTO incidents (incident_id, cause_id, entity_key, group_key, step, title, severity, opened_at,
+                                  sla_ack_hours, sla_resolve_hours, kind)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (
+            iid,
+            cause_id,
+            entity_key,
+            gkey,
+            step,
+            title,
+            sev,
+            as_of,
+            sla.ack_hours,
+            sla.resolve_hours,
+            "prevention_breach" if breach_of else "incident",
+        ),
     )
     _insert_findings(conn, iid, fs)
     _event(
@@ -416,6 +460,7 @@ def _open(
             "value_at_stake_usd": value,
             "first_found_at": first.isoformat(),
             "severity": sev,
+            **({"breach_of": breach_of, "check_id": None} if breach_of else {}),
         },
     )
     bundle = _bundle(snap, iid, cause_id, step, entity_key, fs, value)
@@ -441,7 +486,9 @@ def _open(
     return _Opened(iid, "P1" if has_p1 else "P2", diag)
 
 
-def _attach(conn, snap: Snapshot, inc: dict, fs: list[Finding], as_of: datetime) -> None:
+def _attach(
+    conn, snap: Snapshot, inc: dict, fs: list[Finding], member_list: list[str], as_of: datetime
+) -> None:
     _insert_findings(conn, inc["incident_id"], fs)
     agg = conn.execute(
         "SELECT count(*) n, sum(value_usd) v FROM incident_findings WHERE incident_id = %s",
@@ -457,6 +504,18 @@ def _attach(conn, snap: Snapshot, inc: dict, fs: list[Finding], as_of: datetime)
     has_p1 = any(i in snap.by_id and snap.by_id[i].priority == "P1" for i in item_ids)
     sev = escalate(inc["severity"], severity_for(value, has_p1))
     detail = {"added": len(fs), "affected_count": agg["n"], "value_at_stake_usd": value}
+    label = members_label(member_list)
+    if member_list and label != inc["entity_key"]:  # a new member joined the group
+        title = group_title(inc["cause_id"], member_list, inc["step"])
+        if inc["title"].startswith("Prevention breach: "):
+            title = f"Prevention breach: {title}"
+        elif inc["cause_id"] == "3a" and " with " in inc["title"]:
+            title += " with " + inc["title"].rsplit(" with ", 1)[1]
+        conn.execute(
+            "UPDATE incidents SET entity_key = %s, title = %s WHERE incident_id = %s",
+            (label, title, inc["incident_id"]),
+        )
+        detail["members"] = sorted(set(member_list))
     if sev != inc["severity"]:
         sla = sla_for(sev)
         conn.execute(
@@ -467,7 +526,7 @@ def _attach(conn, snap: Snapshot, inc: dict, fs: list[Finding], as_of: datetime)
     _event(conn, inc["incident_id"], as_of, "updated", detail)
 
 
-def _auto_resolve(conn, snap: Snapshot, inc: dict, as_of: datetime) -> bool:
+def _auto_resolve(conn, snap: Snapshot, inc: dict, as_of: datetime, member_list: list[str]) -> bool:
     if inc["resolved_at"] is not None:
         return False
     last = conn.execute(
@@ -476,8 +535,8 @@ def _auto_resolve(conn, snap: Snapshot, inc: dict, as_of: datetime) -> bool:
     ).fetchone()["m"]
     if (
         last is None
-        or as_of - last < QUIET_TO_RESOLVE
-        or not _recovered(snap, inc["cause_id"], inc["entity_key"], last)
+        or as_of - last < (GENERIC_WINDOW if inc["cause_id"].startswith("generic") else QUIET_TO_RESOLVE)
+        or not _recovered(snap, inc["cause_id"], member_list or [inc["entity_key"]], last)
     ):
         return False
     conn.execute(

@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 
 SIM_START = datetime(2026, 4, 1, tzinfo=UTC)
-SIM_END = datetime(2026, 10, 1, tzinfo=UTC)
+SIM_END = datetime(2026, 10, 9, tzinfo=UTC)  # last tick 2026-10-08 23:59:59 UTC
 
 # Value of one lead on a tier A, B or C account: $5.36M from 41 opportunities over 157 worked leads.
 # Tier D, not-scored and no-account leads count $0. See the Prioritization tab of the EDA.
