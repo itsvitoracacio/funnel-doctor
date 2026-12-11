@@ -1,7 +1,7 @@
 """The learning loop of one tick (SPEC 12) and the decisions people take on it.
 
-  discover   notice unexplained unworked inputs, ask the scoping code (S3's cuts) and the agent (S3's investigator)
-             for a proposal, store it and open an incident for it
+  discover   the segment method (app/learning/finder.py) keeps the watchlist; a promoted segment goes to S3's
+             investigator for a proposal, which is stored with an incident
   approve    the prevention check goes live at the approval time; the fix waits for a person
   confirm    a person says the fix is done: the incident resolves and a 30 day monitoring window starts
   monitor    every day of that window, count the inputs the live check flags; a new flag opens a prevention_breach
@@ -23,7 +23,7 @@ from app.learning import store
 from app.learning.catalog import TEMPLATES, run_check
 from app.pipeline.source import GRACE, Snapshot
 from app.pipeline.trace import health_outcome, trace_all
-from app.schemas import Diagnosis, Proposal
+from app.schemas import Diagnosis, Hypothesis, Proposal, ProposalPart
 
 log = logging.getLogger(__name__)
 
@@ -96,7 +96,9 @@ def _scope_text(prop: Proposal) -> str:
 
 
 def _diagnosis_for(prop: Proposal, title: str) -> Diagnosis:
-    supported = next((h for h in prop.hypotheses if h.verdict == "supported"), None)
+    supported = next((h for h in prop.hypotheses if h.verdict == "supported"), None) or (
+        prop.hypotheses[0] if prop.hypotheses else None
+    )
     return Diagnosis(
         reason=title,
         root_cause=supported.statement if supported else "No cause is confirmed yet; open the proposal.",
@@ -198,15 +200,80 @@ def insert_findings(conn, iid, items, traces, first_found, as_of, snap) -> None:
         )
 
 
-def _investigate(conn, snap: Snapshot, as_of: datetime, explained: set[str]):
-    """The calls into S3's code, isolated so tests can replace them and the tick survives their absence.
-    Returns the cut result and a function that drafts the proposals."""
-    from app.agent.investigator import investigate
-    from app.learning.cuts import build_feature_table, search_cuts
+def _investigate(
+    conn, snap: Snapshot, as_of: datetime, explained: set[str], eligible: set[str] | None = None
+):
+    """One tick of the segment method (SPEC 12 steps 2 to 4), then the agent's draft for each promoted segment.
 
-    rows = build_feature_table(snap, explained=set(explained))
-    result = search_cuts(rows)
-    return result, (lambda: investigate(conn, snap, result, as_of, rows=rows))
+    Returns a result with `.cuts` (one entry per promoted watch item: `.cut`, `.item_ids`, `.watch_id`, `.where_text`)
+    and a function that drafts the proposals. Isolated so tests can replace it."""
+    from types import SimpleNamespace
+
+    from app.agent.investigator import investigate
+    from app.learning import finder, table
+    from app.learning.cuts import ScopedCut, build_feature_table
+    from app.learning.models import models_for
+    from app.schemas import Cut
+
+    rows = table.load(conn, snap)
+    eligible = (
+        set(eligible)
+        if eligible is not None
+        else {r["item_id"] for r in rows if r["outcome"] == "unworked"} - set(explained)
+    )
+    tick = finder.run(conn, rows, as_of, models_for(conn), eligible=eligible)
+    cuts = []
+    for p in tick.promoted:
+        cut = Cut(**p.segment.model_dump(exclude={"where_text"}))
+        cuts.append(
+            SimpleNamespace(
+                cut=cut,
+                item_ids=p.item_ids,
+                watch_id=p.watch_id,
+                where_text=p.segment.where_text,
+                rationale=p.rationale,
+                scoped=ScopedCut(cut, p.item_ids, []),
+            )
+        )
+    result = SimpleNamespace(cuts=cuts, best_partial=None, unexplained=0, covered=0)
+
+    def draft() -> list[Proposal]:
+        if not cuts:
+            return []
+        feature_rows = build_feature_table(snap, explained=set(explained))
+        by_cut = SimpleNamespace(cuts=[c.scoped for c in cuts], best_partial=None, unexplained=0, covered=0)
+        found = {
+            _cut_key(d.scope): d for d in investigate(conn, snap, by_cut, as_of, rows=feature_rows) if d.scope
+        }
+        # A promoted segment always opens an incident: without a catalog check it carries its scope and the
+        # proposer's rationale, and a person takes it over.
+        return [found.get(_cut_key(c.cut)) or _segment_draft(c, as_of) for c in cuts]
+
+    return result, draft
+
+
+def _segment_draft(c, as_of: datetime) -> Proposal:
+    n = len(c.item_ids)
+    return Proposal(
+        proposal_id="",
+        created_at=as_of,
+        scoped=True,
+        scope=c.cut,
+        hypotheses=[Hypothesis(statement=c.rationale or c.where_text, verdict="inconclusive", evidence=[])]
+        if (c.rationale or c.where_text)
+        else [],
+        fix=ProposalPart(
+            description="Sales leadership decides whether to work this segment, then confirms.",
+            owner="external",
+            status="proposed",
+            request_text=(
+                f"{n} inputs where {c.where_text} have gone unworked since {c.cut.starts_at:%Y-%m-%d}. "
+                "Is skipping them intended? If not, please assign owners and work them."
+            ),
+            affected_rows=n,
+        ),
+        status="proposed",
+    )
 
 
 def _cut_key(scope) -> str:
@@ -217,28 +284,46 @@ def discover(conn, snap: Snapshot, as_of: datetime, *, auto_approve: bool = Fals
     unworked = _unworked(snap)
     explained = _explained(snap) | _held(conn)
     cand = {i: t for i, t in unworked.items() if i not in explained}
-    if len(cand) < MIN_SUPPORT:
-        return []
     try:
         result, draft_fn = _investigate(conn, snap, as_of, explained)
     except ImportError:
-        log.warning("learning loop: cuts or investigator not available; nothing discovered")
+        log.warning(
+            "learning loop: the segment method or the investigator is not available; nothing discovered"
+        )
         return []
     if not getattr(result, "cuts", None):
-        recent = [i for i, t in cand.items() if t > as_of - SURGE_WINDOW]
-        if len(recent) < UNSCOPED_SURGE:  # background noise is not an incident
-            return []
+        return []
     out: list[Opened] = []
     try:
         drafts = draft_fn()
     except Exception:  # the loop never stops detection
         log.exception("investigation failed at %s", as_of)
         return []
-    cut_items = {_cut_key(c.cut): list(c.item_ids) for c in getattr(result, "cuts", [])}
+    cuts = {_cut_key(c.cut): c for c in getattr(result, "cuts", [])}
     for draft in drafts:
+        c = cuts.get(_cut_key(draft.scope))
         try:
             with conn.transaction():
-                opened = _store_proposal(conn, snap, as_of, draft, cand, cut_items.get(_cut_key(draft.scope)))
+                opened = _store_proposal(
+                    conn,
+                    snap,
+                    as_of,
+                    draft,
+                    cand,
+                    list(c.item_ids) if c else None,
+                    getattr(c, "where_text", None),
+                )
+                if c is not None and getattr(c, "watch_id", None):
+                    iid = opened[1].incident_id if opened else _incident_of_check(conn, draft.check)
+                    _mark_promoted(conn, c.watch_id, as_of, iid)
+                if (
+                    opened is not None
+                ):  # an input belongs to one incident: later segments of this tick skip it
+                    for r in conn.execute(
+                        "SELECT item_id FROM incident_findings WHERE incident_id = %s",
+                        (opened[1].incident_id,),
+                    ):
+                        cand.pop(r["item_id"], None)
         except Exception:
             log.exception("storing a proposal failed at %s", as_of)
             continue
@@ -251,8 +336,33 @@ def discover(conn, snap: Snapshot, as_of: datetime, *, auto_approve: bool = Fals
     return out
 
 
+def _incident_of_check(conn, check) -> str | None:
+    """The incident of the proposal that already carries the same check, for a segment promoted onto it."""
+    if check is None:
+        return None
+    r = conn.execute(
+        """SELECT p.incident_id FROM checks c JOIN proposals p ON p.proposal_id = c.proposal_id
+           WHERE c.template = %s AND c.params = %s ORDER BY c.check_id LIMIT 1""",
+        (check.template, Jsonb(check.params)),
+    ).fetchone()
+    return r["incident_id"] if r else None
+
+
+def _mark_promoted(conn, watch_id: str, as_of: datetime, incident_id: str | None) -> None:
+    conn.execute(
+        "UPDATE watch_items SET status = 'promoted', promoted_at = %s, promoted_incident_id = %s WHERE id = %s",
+        (as_of, incident_id, watch_id),
+    )
+
+
 def _store_proposal(
-    conn, snap, as_of, draft: Proposal, cand: dict[str, datetime], cut_ids: list[str] | None = None
+    conn,
+    snap,
+    as_of,
+    draft: Proposal,
+    cand: dict[str, datetime],
+    cut_ids: list[str] | None = None,
+    scope_text: str | None = None,
 ):
     check = draft.check
     if check is not None:
@@ -263,7 +373,7 @@ def _store_proposal(
             hits = run_check(snap, check.template, check.params)
             items = sorted(i for i in (cut_ids or hits) if i in cand)
     if check is None:
-        items = sorted(cand)
+        items = sorted(i for i in (cut_ids if cut_ids is not None else cand) if i in cand)
     elif conn.execute(
         "SELECT 1 FROM checks WHERE template = %s AND params = %s", (check.template, Jsonb(check.params))
     ).fetchone():
@@ -283,13 +393,13 @@ def _store_proposal(
     )
     if prop.check:
         prop.check.proposal_id = prop.proposal_id
-    prop.scoped = bool(draft.scoped and check is not None)
+    prop.scoped = bool(draft.scoped and (check is not None or (draft.scope and draft.scope.conditions)))
     for part in (prop.prevention, prop.fix):
         if part is not None:
             part.status, part.done_by, part.done_at = "proposed", None, None
     if prop.fix is not None and prop.fix.affected_rows is None:
         prop.fix.affected_rows = len(items)
-    scope = _scope_text(prop)
+    scope = scope_text or _scope_text(prop)
     title = (
         f"{len(items)} unworked inputs share {scope}"
         if prop.scoped

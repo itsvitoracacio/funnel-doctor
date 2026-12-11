@@ -48,3 +48,20 @@ def list_(conn: psycopg.Connection, as_of: datetime, status: str | None = None) 
     ).fetchall()
     items = [to_item(r, as_of) for r in rows]
     return [i for i in items if status is None or i.status == status]
+
+
+def revert_after(conn: psycopg.Connection, cutoff: datetime) -> int:
+    """Rewind support. Puts every watch item that was dismissed or promoted after `cutoff` back to `suspected` and
+    sets `last_checked_at` back to `cutoff`. Items first seen after `cutoff` and `watch_seen` rows are deleted by
+    the rewind itself (`RESET_AND_REWIND_EXTRA`); call this after that delete. Returns how many items it reverted."""
+    n = conn.execute(
+        """UPDATE watch_items SET status = 'suspected', dismissed_at = NULL, dismissed_reason = NULL,
+               disproved_by_item_id = NULL, promoted_at = NULL, promoted_incident_id = NULL
+           WHERE dismissed_at > %s OR promoted_at > %s""",
+        (cutoff, cutoff),
+    ).rowcount
+    conn.execute(
+        "UPDATE watch_items SET last_checked_at = %s WHERE last_checked_at > %s",
+        (cutoff, cutoff),
+    )
+    return n

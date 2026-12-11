@@ -116,6 +116,73 @@ def compose_alert(incident: IncidentDetail, diagnosis: Diagnosis, kind: AlertKin
     )
 
 
+def _span(delta) -> str:
+    """'4 days', '1 day', '5 hours', '12 minutes'."""
+    secs = max(0, int(delta.total_seconds()))
+    for unit, size in (("day", 86400), ("hour", 3600), ("minute", 60)):
+        n = secs // size
+        if n >= 1:
+            return f"{n} {unit}{'' if n == 1 else 's'}"
+    return "under a minute"
+
+
+def _count_line(now: int, before: int | None) -> str:
+    if before is None or before == now:
+        return f"{now} findings"
+    return f"{now} findings now, was {before}"
+
+
+def followup_lines(incident: IncidentDetail, kind: AlertKind, prev: dict | None, at) -> list[str]:
+    """One or two lines on what changed since the last message of this incident (SPEC 5). Never the first message
+    again: no reason, no root cause, no solution."""
+    before = (prev or {}).get("affected_count")
+    now = incident.affected_count
+    open_for = _span(at - incident.opened_at)
+    if kind == "sla_breach":
+        s, p = incident.sla, prev or {}
+        if s.resolve_breached and not p.get("resolve_breached"):
+            which, due = "resolve", s.resolve_due_at
+        else:
+            which, due = "acknowledge", s.ack_due_at
+        hours = round((due - incident.opened_at).total_seconds() / 3600)
+        return [
+            f"The {hours}-hour {which} SLA passed.",
+            f"Still open after {open_for}, {_count_line(now, before)}.",
+        ]
+    if kind == "resolved":
+        lines = [f"Resolved by {incident.resolved_by or 'a person'} after {open_for}."]
+        tail = f"{now} findings in all."
+        if incident.monitoring_until:
+            tail += f" Monitoring runs until {incident.monitoring_until:%Y-%m-%d}."
+        return lines + [tail]
+    if incident.resolved_at is not None:
+        return [
+            f"A finding arrived {_span(at - incident.resolved_at)} after the fix.",
+            f"{_count_line(now, before)}.",
+        ]
+    return [f"Still open after {open_for}.", f"{_count_line(now, before)}."]
+
+
+def compose_followup(incident: IncidentDetail, kind: AlertKind, prev: dict | None, at) -> AlertMessage:
+    lines = followup_lines(incident, kind, prev, at)
+    subject = f"[{incident.severity.upper()}] {_HEADLINE[kind]}: {incident.title}"
+    text = " ".join(lines)
+    return AlertMessage(
+        subject=subject,
+        slack_text=text,
+        slack_blocks=[
+            {"type": "section", "text": {"type": "mrkdwn", "text": "\n".join(_slack(x) for x in lines)}},
+            {"type": "context", "elements": [{"type": "mrkdwn", "text": f"`{incident.incident_id}`"}]},
+        ],
+        email_text="\n".join([*lines, "", f"Incident {incident.incident_id}"]),
+        email_html=(
+            '<div style="font-family:ui-monospace,Menlo,monospace;font-size:14px;max-width:640px">'
+            + "".join(f"<p>{escape(x)}</p>" for x in lines)
+            + f"<p style='color:#555'>{escape(incident.incident_id)}</p></div>"
+        ),
+    )
+
+
 def compose_batch(items: list[tuple[IncidentDetail, Diagnosis]]) -> AlertMessage:
     """One grouped alert for several incidents opened on the same tick (P2 incidents)."""
     n = len(items)

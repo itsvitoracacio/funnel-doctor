@@ -6,7 +6,7 @@ from datetime import datetime
 import psycopg
 from psycopg.types.json import Jsonb
 
-from app.agent.compose import compose_batch
+from app.agent.compose import compose_batch, compose_followup
 from app.agent.interface import AlertKind, AlertMessage, get_alert_writer
 from app.agent.stub import StubAlertWriter
 from app.config import get_settings
@@ -43,6 +43,16 @@ def _thread_ref(conn: psycopg.Connection, incident_id: str) -> str | None:
         (incident_id,),
     ).fetchone()
     return row["external_ref"] if row else None
+
+
+def _previous_message(conn: psycopg.Connection, incident_id: str) -> dict | None:
+    """The payload of the incident's last message: what a follow-up compares against."""
+    row = conn.execute(
+        "SELECT payload FROM alert_deliveries WHERE incident_id = %s AND channel = 'slack' "
+        "AND status IN ('sent','dry_run') ORDER BY delivery_id DESC LIMIT 1",
+        (incident_id,),
+    ).fetchone()
+    return row["payload"] if row else None
 
 
 def _already_done(
@@ -98,10 +108,19 @@ def dispatch(
 ) -> list[AlertDelivery]:
     """Compose with the alert writer, send via get_notifiers(), write one alert_deliveries row per attempt.
     If Slack fails, still send the email and record both. `deliver=False` records dry_run rows only."""
-    message = _compose(incident, diagnosis, kind)
-    dry = not deliver or get_settings().delivery_mode == "dry_run"
     thread_ref = _thread_ref(conn, incident.incident_id)
+    prev = _previous_message(conn, incident.incident_id)
+    if kind == "opened" or prev is None:
+        message = _compose(
+            incident, diagnosis, kind
+        )  # the first message of an incident carries the full layout
+    else:  # a follow-up says only what changed, and never repeats the first message
+        message = compose_followup(incident, kind, prev, virtual_at)
+    dry = not deliver or get_settings().delivery_mode == "dry_run"
     payload = {
+        "affected_count": incident.affected_count,
+        "ack_breached": incident.sla.ack_breached,
+        "resolve_breached": incident.sla.resolve_breached,
         "subject": message.subject,
         "slack_text": message.slack_text,
         "email_text": message.email_text,
@@ -179,5 +198,11 @@ def dispatch_batch(
             "batch": [i.incident_id for i, _ in pending],
         }
         for i, _ in pending:
-            out.append(AlertDelivery(**_record(conn, i.incident_id, "opened", result, virtual_at, payload)))
+            mine = {
+                **payload,
+                "affected_count": i.affected_count,
+                "ack_breached": i.sla.ack_breached,
+                "resolve_breached": i.sla.resolve_breached,
+            }
+            out.append(AlertDelivery(**_record(conn, i.incident_id, "opened", result, virtual_at, mine)))
     return out

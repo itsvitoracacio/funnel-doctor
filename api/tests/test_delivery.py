@@ -201,3 +201,40 @@ def test_batch_of_one_and_empty(monkeypatch, settings, incident, diagnosis):
     assert len(out) == 2 and seen["email"][0]["subject"].startswith(
         "[CRITICAL]"
     )  # the single-incident layout
+
+
+def test_followup_says_what_changed_and_never_repeats_the_first_message(
+    monkeypatch, settings, incident, diagnosis
+):
+    slack, email, seen = transports(slack_ok("1700.001"), email_ok)
+    go_live(monkeypatch, settings, [slack, email])
+    conn = FakeConn()
+    first = incident.model_copy(update={"affected_count": 52})
+    service.dispatch(conn, first, diagnosis, "opened", T0)
+    later = incident.model_copy(
+        update={
+            "affected_count": 61,
+            "sla": incident.sla.model_copy(update={"resolve_breached": True}),
+        }
+    )
+    service.dispatch(conn, later, diagnosis, "sla_breach", T0.replace(day=T0.day + 4))
+    text = seen["slack"][1]["text"]
+    assert "SLA passed" in text and "61 findings now, was 52" in text and "Still open after 4 days" in text
+    assert diagnosis.root_cause not in text and diagnosis.reason not in text
+    assert diagnosis.root_cause not in seen["email"][1]["text"]
+
+
+def test_resolved_followup_names_the_person_and_the_time(incident):
+    from app.agent.compose import followup_lines
+
+    done = incident.model_copy(
+        update={
+            "resolved_by": "Dana",
+            "resolved_at": incident.opened_at.replace(day=incident.opened_at.day + 2),
+            "affected_count": 7,
+        }
+    )
+    lines = followup_lines(
+        done, "resolved", {"affected_count": 5}, incident.opened_at.replace(day=incident.opened_at.day + 2)
+    )
+    assert lines[0] == "Resolved by Dana after 2 days." and lines[1].startswith("7 findings in all.")

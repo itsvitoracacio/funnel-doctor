@@ -5,7 +5,7 @@
 CREATE TABLE IF NOT EXISTS watch_items (
   id                    text PRIMARY KEY,           -- WCH-001 ...
   target                text NOT NULL CHECK (target IN ('sales', 'step')),  -- which inputs it is about
-  segment_key           text NOT NULL,              -- normalized WHERE clause: a segment is listed once
+  segment_key           text NOT NULL,              -- normalized WHERE clause
   segment               jsonb NOT NULL,             -- WatchSegment
   where_clause          text NOT NULL,
   start_date            date NOT NULL,
@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS watch_items (
   promoted_at           timestamptz,
   promoted_incident_id  text
 );
-CREATE UNIQUE INDEX IF NOT EXISTS watch_items_key_idx ON watch_items (target, segment_key);
+-- A segment is listed once per start date: after a dismissal the same segment can come back with a later start.
+CREATE UNIQUE INDEX IF NOT EXISTS watch_items_key_idx ON watch_items (target, segment_key, start_date);
 
 CREATE TABLE IF NOT EXISTS llm_cache (
   key        text PRIMARY KEY,                      -- hash of kind, model and prompt
@@ -32,4 +33,13 @@ CREATE TABLE IF NOT EXISTS llm_cache (
   response   jsonb NOT NULL,
   trace_url  text,
   created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Scan lines the models have already judged, so a line that was rated and not listed does not trigger a model call
+-- on every later tick. Derived, like watch_items: stamped with the virtual time it was first seen.
+CREATE TABLE IF NOT EXISTS watch_seen (
+  target   text NOT NULL,
+  line_key text NOT NULL,                 -- clause and start date of the scan line
+  seen_at  timestamptz NOT NULL,
+  PRIMARY KEY (target, line_key)
 );
