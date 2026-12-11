@@ -39,7 +39,7 @@ Grading (S3's branch merged locally, `AGENT_MODE=stub`, learning mode, auto-appr
 ## Decisions to check
 
 1. Noticing: an input is "unexplained" when its outcome is `unworked` and no live check flags it and no earlier proposal holds it. A failed `mql_created` step does not explain it, because SPEC 12 step 1 read literally would hide every 1a item from the loop.
-2. Unscoped proposals open an incident only after 60 unexplained unworked inputs in 7 days with no pure cut (`UNSCOPED_SURGE` in `learning/loop.py`); S3's search returns a partial cut whenever 15 inputs are left, which would page every few days on the background rate (about 4.5 unworked a day).
+2. Unscoped proposals open an incident only after 40 unexplained unworked inputs in 7 days with no pure cut (`UNSCOPED_SURGE` in `learning/loop.py`); S3's search returns a partial cut whenever 15 inputs are left, which would page every few days on the background rate (about 4.5 unworked a day).
 3. The same check (template and params) is proposed once. Later inputs it flags join that proposal's incident.
 4. Approving acknowledges the incident as the approver. Say if that should stay manual.
 5. Two catalog templates are left out because they restate the outcome (anything unworked), which would explain every input and end discovery: `no_sales_activity`, `status_not_updated`.
