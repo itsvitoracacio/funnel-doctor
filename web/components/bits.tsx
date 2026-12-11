@@ -45,6 +45,29 @@ export function State({ v, glyphOnly }: { v: string; glyphOnly?: boolean }) {
   );
 }
 
+const VERDICT_COLOR: Record<string, string> = {
+  healthy: "var(--verdict-ok-text)",
+  in_progress: "var(--verdict-wip-text)",
+  pending_fix: "var(--verdict-wip-text)",
+  failed: "var(--accent-red)",
+  open: "var(--accent-red)",
+  sent: "var(--verdict-ok-text)",
+  dry_run: "var(--verdict-wip-text)",
+  acknowledged: "var(--verdict-wip-text)",
+  resolved: "var(--verdict-ok-text)",
+};
+
+/** Verdict as a colored dot + word. Color carries the meaning: green healthy, amber in progress, red failed. */
+export function Verdict({ v }: { v: string }) {
+  const t = G[v]?.[1] ?? v;
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap leading-none", (v === "failed" || v === "open") && "font-bold")} style={{ color: VERDICT_COLOR[v] }}>
+      <span className="size-1.5 rounded-full bg-current" />
+      {t}
+    </span>
+  );
+}
+
 export function StepGlyph({ s }: { s: StepStatus | undefined }) {
   return (
     <span className="inline-block w-8 text-center">
@@ -53,10 +76,11 @@ export function StepGlyph({ s }: { s: StepStatus | undefined }) {
   );
 }
 
+/** The breadcrumb names the page; this line only explains it. */
 export function Title({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
   return (
     <div className="mb-4">
-      <h1 className="text-lg font-semibold tracking-tight">{children}</h1>
+      <h1 className="sr-only">{children}</h1>
       {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
     </div>
   );
@@ -116,5 +140,28 @@ export function Kv({ k, children }: { k: string; children: ReactNode }) {
       <dt className="w-28 shrink-0 text-muted-foreground">{k}</dt>
       <dd className="min-w-0 break-words">{children}</dd>
     </div>
+  );
+}
+
+/** Small uppercase section label used in side panels and detail pages. */
+export function Label({ children, right }: { children: ReactNode; right?: ReactNode }) {
+  return (
+    <div className="mb-2.5 mt-7 flex items-baseline justify-between text-xs font-semibold uppercase tracking-wider text-foreground">
+      <h3>{children}</h3>
+      {right && <span className="font-normal normal-case tracking-normal">{right}</span>}
+    </div>
+  );
+}
+
+/** A bordered section with its title inside. `flush` lets rows run edge to edge (for hover backgrounds). */
+export function Box({ title, right, flush, children }: { title: string; right?: ReactNode; flush?: boolean; children: ReactNode }) {
+  return (
+    <section className="mt-7 border border-border">
+      <div className={cn("flex items-baseline justify-between px-3.5 pt-3.5", flush ? "pb-1" : "pb-3")}>
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">{title}</h3>
+        {right && <span className="text-xs text-muted-foreground">{right}</span>}
+      </div>
+      <div className={flush ? "pb-1.5" : "px-3.5 pb-3.5"}>{children}</div>
+    </section>
   );
 }
