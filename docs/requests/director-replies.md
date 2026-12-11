@@ -253,10 +253,10 @@ Round 10 was cut to three items and the panels were left out by mistake. They co
 
 ### S4 (UI)
 
-1. **Row panel** (opens when a Monitor row is clicked). Two columns: label on the left, value on the right. A value read from another table (account, owner, form, MQL, contact) is styled apart from the row's own values: muted, with its source table under the label, for example `account.name`. Show every field the trace holds, including the contact id matched to the account, and a dash for a missing value. List in `docs/requests/s4-round-11-report.md` any field the API does not return, so S2 can add it.
-2. **Incident panel.** Same two-column layout as the row panel. The "Entity" line is gone (PR #59 does this; keep it). Keep the diagnosis, the SLA and the action buttons as they are.
-3. **Weekly page: Reported and Corrected.** The definitions show on hover only (tooltip on the legend label and on the series name in the chart tooltip). No definition text sits permanently on the page.
-4. **System page.** Next to each value show what is expected: `API health: expected ok`, `Environment: expected prod or dev`, `Version: expected a commit id`. A version of "unknown" shows in the failing style, with the expected line beside it.
+1. Row panel (opens when a Monitor row is clicked). Two columns: label on the left, value on the right. A value read from another table (account, owner, form, MQL, contact) is styled apart from the row's own values: muted, with its source table under the label, for example `account.name`. Show every field the trace holds, including the contact id matched to the account, and a dash for a missing value. List in `docs/requests/s4-round-11-report.md` any field the API does not return, so S2 can add it.
+2. Incident panel: Same two-column layout as the row panel. The "Entity" line is gone (PR #59 does this; keep it). Keep the diagnosis, the SLA and the action buttons as they are.
+3. Weekly page, Reported and Corrected: The definitions show on hover only (tooltip on the legend label and on the series name in the chart tooltip). No definition text sits permanently on the page.
+4. System page: Next to each value show what is expected: `API health: expected ok`, `Environment: expected prod or dev`, `Version: expected a commit id`. A version of "unknown" shows in the failing style, with the expected line beside it.
 5. Report in `docs/requests/s4-round-11-report.md`: each item done, partial or skipped.
 
 Not in this round: the "agentic owner" and generic solution text, and the left-nav fade. I will ask Vitor about both.
