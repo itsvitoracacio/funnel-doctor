@@ -12,6 +12,7 @@ import {
   dayIndex,
   dayMs,
 } from "@/lib/time";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -126,6 +127,7 @@ export function TimeBar() {
         <Button
           variant="ghost"
           size="xs"
+          className="rounded-none"
           aria-label="previous Monday"
           onClick={() => go(prevMonday(c.day))}
           disabled={c.day <= SIM_START}
@@ -135,6 +137,7 @@ export function TimeBar() {
         <Button
           variant="ghost"
           size="xs"
+          className="rounded-none"
           aria-label="previous day"
           onClick={() => go(addDays(c.day, -1))}
           disabled={c.day <= SIM_START}
@@ -148,11 +151,12 @@ export function TimeBar() {
           max={SIM_END}
           value={c.day}
           onChange={(e) => e.target.value && go(e.target.value)}
-          className="h-7 w-36 px-2 text-xs md:text-xs"
+          className="h-7 w-36 rounded-none px-2 text-xs md:text-xs"
         />
         <Button
           variant="ghost"
           size="xs"
+          className="rounded-none"
           aria-label="next day"
           onClick={() => go(addDays(c.day, 1))}
           disabled={c.day >= SIM_END}
@@ -162,11 +166,22 @@ export function TimeBar() {
         <Button
           variant="ghost"
           size="xs"
+          className="rounded-none"
           aria-label="next Monday"
           onClick={() => go(nextMonday(c.day))}
           disabled={c.day >= SIM_END}
         >
           Mon »
+        </Button>
+        <Button
+          size="xs"
+          aria-label="back to now"
+          aria-hidden={!c.explicit}
+          tabIndex={c.explicit ? 0 : -1}
+          onClick={c.clear}
+          className={cn("rounded-none", !c.explicit && "invisible")}
+        >
+          now
         </Button>
       </div>
       <span
@@ -182,6 +197,7 @@ export function TimeBar() {
         <Button
           variant="ghost"
           size="xs"
+          className="rounded-none"
           aria-label="frontier previous Monday"
           onClick={() => rewind(backMonday)}
           disabled={backMonday < SIM_START}
@@ -192,6 +208,7 @@ export function TimeBar() {
         <Button
           variant="ghost"
           size="xs"
+          className="rounded-none"
           aria-label="frontier previous day"
           onClick={() => rewind(backDay)}
           disabled={backDay < SIM_START}
@@ -206,11 +223,12 @@ export function TimeBar() {
           max={SIM_END}
           value={frontierDay}
           onChange={(e) => e.target.value && advance(e.target.value)}
-          className="h-7 w-36 px-2 text-xs md:text-xs"
+          className="h-7 w-36 rounded-none px-2 text-xs md:text-xs"
         />
         <Button
           variant="ghost"
           size="xs"
+          className="rounded-none"
           aria-label="frontier next day"
           onClick={() => advance(addDays(frontierDay, 1))}
           disabled={frontierDay >= SIM_END}
@@ -220,19 +238,13 @@ export function TimeBar() {
         <Button
           variant="ghost"
           size="xs"
+          className="rounded-none"
           aria-label="frontier next Monday"
           onClick={() => advance(nextMonday(frontierDay))}
           disabled={frontierDay >= SIM_END}
         >
           Mon »
         </Button>
-      </div>
-      <div className="flex basis-full flex-wrap items-center gap-x-2 gap-y-2 empty:hidden">
-        {c.explicit && (
-          <Button variant="ghost" size="xs" onClick={c.clear}>
-            now
-          </Button>
-        )}
       </div>
       </div>
       {back && (
@@ -245,10 +257,10 @@ export function TimeBar() {
             This erases everything after <b className="font-semibold">{back}</b>. Alerts will be sent again when you advance.
           </span>
           <span className="ml-auto flex gap-2">
-            <Button size="xs" onClick={confirmBack} disabled={busy}>
+            <Button size="xs" className="rounded-none" onClick={confirmBack} disabled={busy}>
               {busy ? "… rewinding" : "rewind"}
             </Button>
-            <Button size="xs" variant="ghost" onClick={() => setBack(null)} disabled={busy}>
+            <Button size="xs" variant="ghost" className="rounded-none" onClick={() => setBack(null)} disabled={busy}>
               cancel
             </Button>
           </span>
@@ -286,12 +298,13 @@ export function TimeBar() {
               : "alerts off: nothing is sent"}
           </span>
           <span className="ml-auto flex gap-2">
-            <Button size="xs" onClick={confirm} disabled={busy}>
+            <Button size="xs" className="rounded-none" onClick={confirm} disabled={busy}>
               {busy ? "… advancing" : "advance"}
             </Button>
             <Button
               size="xs"
               variant="ghost"
+              className="rounded-none"
               onClick={() => setPending(null)}
               disabled={busy}
             >
