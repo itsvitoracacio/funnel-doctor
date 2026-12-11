@@ -84,7 +84,7 @@ export function useClockState(): Clock {
 
   const raw = sp.get("as_of");
   const param = raw ? clampDay(raw.slice(0, 10)) : null;
-  const frontierDay = sim ? sim.frontier.slice(0, 10) : "2026-09-30";
+  const frontierDay = sim ? sim.frontier.slice(0, 10) : "2026-10-08";
   const day = param ?? frontierDay;
   return {
     sim,

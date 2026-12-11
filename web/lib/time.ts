@@ -1,5 +1,5 @@
 export const SIM_START = "2026-04-01";
-export const SIM_END = "2026-09-30";
+export const SIM_END = "2026-10-08";
 const DAY = 86_400_000;
 
 export const dayMs = (d: string) => Date.parse(`${d}T00:00:00Z`);

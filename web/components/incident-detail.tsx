@@ -66,6 +66,21 @@ export function IncidentActions({ i }: { i: S["IncidentDetail"] }) {
   );
 }
 
+/** One incident can carry several entities (a joined key); list them wrapped, one chip each, never one long line. */
+function Entities({ k }: { k: string }) {
+  const parts = k.split(/\s*[,;|]\s*/).filter(Boolean);
+  return (
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1.5 text-xs">
+      <span className="text-muted-foreground">{parts.length > 1 ? "entities" : "entity"}</span>
+      {parts.map((p) => (
+        <span key={p} className="max-w-full break-all border border-border px-1.5 py-0.5 font-mono">
+          {p}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** Header: name, severity and status; the ids and numbers beside the two actions; then the due dates, each with who did it underneath. */
 export function IncidentHeader({ i }: { i: S["IncidentDetail"] }) {
   const clock = useClock();
@@ -81,6 +96,7 @@ export function IncidentHeader({ i }: { i: S["IncidentDetail"] }) {
         </span>
         {i.kind === "prevention_breach" && <span className="border border-accent-red bg-accent-red/10 px-1.5 py-1 text-xs leading-none text-accent-red">prevention breach</span>}
       </div>
+      <Entities k={i.entity_key} />
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
         <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
           <When k="incident" v={i.incident_id} />
