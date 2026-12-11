@@ -15,7 +15,7 @@ from app.constants import SIM_END, SIM_START
 from app.db import get_conn
 from app.engine.read import frontier, incident_for, incident_index, incident_summary
 from app.pipeline.source import load_snapshot
-from app.pipeline.trace import describe_steps, to_summary, trace_all
+from app.pipeline.trace import check_results, describe_steps, to_summary, trace_all
 from app.schemas import ActivitySeries, DailyActivity, EventDetail, EventsPage, Step, Verdict
 
 router = APIRouter(prefix="/api/events", tags=["events"])
@@ -159,6 +159,7 @@ def get_event(
             d = EventDetail(
                 **to_summary(t, iid).model_dump(),
                 steps_detail=describe_steps(snap, t),
+                check_results=check_results(snap, t),
                 incident=incident_summary(conn, iid, at) if iid else None,
             )
     if d is None:

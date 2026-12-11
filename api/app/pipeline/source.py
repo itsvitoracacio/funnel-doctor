@@ -15,6 +15,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import psycopg
 
+from app.config import get_settings
 from app.constants import P1_FORM_PREFIXES
 
 GRACE = timedelta(minutes=15)  # time the platform gets to react before a missing row counts as a failure
@@ -72,6 +73,18 @@ class Change:
     effective: date
 
 
+@dataclass(frozen=True)
+class LiveCheck:
+    """A check from the registry that is live at the snapshot's as_of (SPEC 12)."""
+
+    check_id: str
+    name: str
+    template: str
+    params: dict
+    active_from: datetime
+    step: str
+
+
 @dataclass
 class Item:
     item_id: str
@@ -107,6 +120,9 @@ class Snapshot:
     changelog: list[dict]
     mql_ts_by_form: dict[str, list[datetime]]  # sorted
     by_id: dict[str, Item] = field(default_factory=dict)
+    mode: str = "seeded"  # DETECTION_MODE
+    checks: list[LiveCheck] = field(default_factory=list)  # live at as_of, evaluated on every row
+    _check_hits: dict = field(default_factory=dict)
     _outage: dict[str, dict] | None = None
     _traces: dict | None = None
 
@@ -122,6 +138,17 @@ class Snapshot:
     def mqls_on_form_between(self, form_id: str, start: datetime, end: datetime) -> int:
         ts = self.mql_ts_by_form.get(form_id, [])
         return bisect_right(ts, end) - bisect_left(ts, start)
+
+    def live_steps(self) -> set[str]:
+        return {c.step for c in self.checks}
+
+    def check_hits(self, check: LiveCheck) -> dict:
+        """item_id -> Hit for the inputs the check flags in this snapshot (memoised)."""
+        if check.check_id not in self._check_hits:
+            from app.learning.catalog import run_check
+
+            self._check_hits[check.check_id] = run_check(self, check.template, check.params)
+        return self._check_hits[check.check_id]
 
     def outage(self) -> dict[str, dict]:
         """R-1a: submission_id -> evidence, for submissions with no MQL on a form that is in an outage.
@@ -283,6 +310,32 @@ def load_snapshot(conn: psycopg.Connection, as_of: datetime) -> Snapshot:
             (as_of.date(),),
         )
     ]
+    from app.learning.catalog import TEMPLATES
+
+    checks = [
+        LiveCheck(
+            r["check_id"],
+            r["name"],
+            r["template"],
+            r["params"],
+            _utc(r["active_from"]),
+            TEMPLATES[r["template"]].step,
+        )
+        for r in q(
+            "SELECT * FROM checks WHERE status = 'active' AND active_from <= %s ORDER BY check_id", (as_of,)
+        )
+    ]
     return Snapshot(
-        as_of, items, routing, notifications, worked, activity, team_end, changes, changelog, mql_ts_by_form
+        as_of,
+        items,
+        routing,
+        notifications,
+        worked,
+        activity,
+        team_end,
+        changes,
+        changelog,
+        mql_ts_by_form,
+        mode=get_settings().detection_mode,
+        checks=checks,
     )

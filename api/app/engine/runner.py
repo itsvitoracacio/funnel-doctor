@@ -27,6 +27,7 @@ from app.engine.read import incident_detail
 from app.engine.rules import evaluate_all
 from app.engine.severity import escalate, severity_for, sla_for, title_for
 from app.engine.types import Finding
+from app.learning.loop import discover, follow
 from app.pipeline.source import Snapshot, load_snapshot
 from app.pipeline.trace import describe_steps, trace_all
 from app.schemas import Diagnosis
@@ -231,7 +232,12 @@ def _recovered(snap: Snapshot, cause_id: str, entity_key: str, since: datetime) 
 
 
 def run_tick(
-    conn: psycopg.Connection, as_of: datetime, *, deliver: bool = True, commit: bool = True
+    conn: psycopg.Connection,
+    as_of: datetime,
+    *,
+    deliver: bool = True,
+    commit: bool = True,
+    auto_approve: bool = False,
 ) -> TickResult:
     """Detect, then alert. With `commit=True` (the default) the detection state is committed before the first
     alert and again after every `dispatch` and `dispatch_batch`, so a later failure cannot roll back a delivery
@@ -247,7 +253,10 @@ def run_tick(
 
     conn.execute("SELECT pg_advisory_xact_lock(%s)", (_LOCK,))
     snap = load_snapshot(conn, as_of)
-    findings = evaluate_all(conn, as_of, snap)
+    learning = snap.mode == "learning"
+    findings = (
+        [] if learning else evaluate_all(conn, as_of, snap)
+    )  # learning mode: the seeded rules do not run
 
     groups: dict[tuple[str, str], list[Finding]] = defaultdict(list)
     for f in findings:
@@ -273,6 +282,13 @@ def run_tick(
         fs = groups.get(key, [])
         eps = episodes.get(key, [])
         active = open_now.get(key)
+        if learning:  # incidents resolve only when a person confirms the fix; their SLAs still run
+            if active:
+                row = conn.execute(
+                    "SELECT * FROM incidents WHERE incident_id = %s", (active["incident_id"],)
+                ).fetchone()
+                pending.followups += _sla_breaches(conn, row, as_of)
+            continue
         fresh = [f for f in fs if f.item_id not in attached[key]]
         if eps and eps[-1]["resolved_at"] is not None:
             fresh = [f for f in fresh if f.found_at > eps[-1]["resolved_at"]]
@@ -306,6 +322,10 @@ def run_tick(
         iid = incident_id(next_n)
         next_n += 1
         pending.opened.append(_open(conn, snap, iid, cause_id, entity_key, fresh, as_of))
+    if learning:
+        for o in follow(conn, snap, as_of) + discover(conn, snap, as_of, auto_approve=auto_approve):
+            result.incidents_opened += 1
+            pending.opened.append(_Opened(o.incident_id, o.priority, o.diag))
     checkpoint()  # the incidents and their diagnoses are durable before anything is sent
 
     p1 = [o for o in pending.opened if o.priority == "P1"]

@@ -14,7 +14,15 @@ from app.engine import runner
 from app.schemas import SimState
 
 # Derived tables written by the engine. `heartbeats` is system health (S5), not simulation output: reset keeps it.
-DERIVED_TABLES = ("incident_events", "alert_deliveries", "diagnoses", "incident_findings", "incidents")
+DERIVED_TABLES = (
+    "incident_events",
+    "alert_deliveries",
+    "diagnoses",
+    "incident_findings",
+    "incidents",
+    "proposals",
+    "checks",
+)
 
 
 @dataclass
@@ -47,7 +55,9 @@ def day_end(ts: datetime) -> datetime:
     return ts.astimezone(UTC).replace(hour=23, minute=59, second=59, microsecond=0)
 
 
-def advance(conn: psycopg.Connection, to: datetime, deliver: bool = True) -> tuple[SimState, AdvanceCounts]:
+def advance(
+    conn: psycopg.Connection, to: datetime, deliver: bool = True, auto_approve: bool = False
+) -> tuple[SimState, AdvanceCounts]:
     """`advance(conn, to, deliver=True) -> (SimState, AdvanceCounts)`.
 
     One tick per day D, stamped D 23:59:59 UTC (the check of day D runs at the end of D), for every such moment after
@@ -70,7 +80,8 @@ def advance(conn: psycopg.Connection, to: datetime, deliver: bool = True) -> tup
             conn.commit()
             break
         try:
-            res = runner.run_tick(conn, tick_at, deliver=deliver)
+            extra = {"auto_approve": True} if auto_approve else {}
+            res = runner.run_tick(conn, tick_at, deliver=deliver, **extra)
             conn.execute("UPDATE sim_state SET frontier = %s, updated_at = now() WHERE id = 1", (tick_at,))
             conn.commit()
         except BaseException:

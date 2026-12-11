@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     openai_model: str = "gpt-4.1-mini"
 
+    detection_mode: Literal["seeded", "learning"] = "seeded"  # SPEC 12
+
     delivery_mode: Literal["dry_run", "live"] = "dry_run"
     slack_bot_token: str = ""
     slack_alert_channel: str = "#funnel-doctor-alerts"
