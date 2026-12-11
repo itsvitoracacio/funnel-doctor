@@ -98,7 +98,7 @@ Once the detection engine is merged and `dev` has deployed, fill dev with histor
 
 ```bash
 curl -X POST "$DEV_API_URL/api/sim/advance" -H 'Content-Type: application/json' \
-  -d '{"to": "2026-10-01T00:00:00Z", "deliver": false}'
+  -d '{"to": "2026-10-09T00:00:00Z", "deliver": false}'
 ```
 
 Run the same call against prod when it should open with history in place. `POST /api/sim/reset` returns either database to `sim_start`.
