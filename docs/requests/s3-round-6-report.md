@@ -10,9 +10,9 @@ Branch `feat/s3-round6`, Tier 2 only. Tests, ruff and the openapi diff pass; not
 - Tests: `test_cuts.py` (synthetic rows, including a case only a two-condition cut explains and one with nothing to find), `test_investigator.py`, `test_oracle.py`.
 - Contract with S2: `docs/requests/s3-to-s2-catalog.md`.
 
-## Grade, 2026-04-01 to 2026-10-01, daily ticks
+## Grade, 2026-04-01 to 2026-10-01, daily ticks, S2's catalog
 
-Run with the test-only catalog of seven generic checks (`tests/learning_support.py`), since S2's catalog is not merged. The stub matcher and the live model give the same result.
+`tests/test_oracle.py` runs against `app.learning.catalog` (16 templates) on the real tables. The stub matcher and the live model give the same result (LangSmith experiment `oracle-live-real-9c0d4c94` on dataset `funnel-doctor-oracle`).
 
 | Cause | Found | Recall | Precision | Check chosen | Proposed after the first bad item |
 |---|---|---|---|---|---|
@@ -20,15 +20,14 @@ Run with the test-only catalog of seven generic checks (`tests/learning_support.
 | 2b | yes | 1.00 | 1.00 | owner inactive | 24 days |
 | 3a | yes | 1.00 | 1.00 | delivery failed | 15 days |
 
-- Wrong proposals: 2, both real generic failures outside the three: list imports with no alert (from 2026-05-26) and routing to the system queue (from 2026-07-16). Reported as unscored.
-- Slices that sales leaves alone by policy (customers, accounts without a tier) produced no proposal, live or stub.
-- Live run: 5 proposals, 89 s for the whole replay, LangSmith experiment `oracle-live-test-ee628bc8` on dataset `funnel-doctor-oracle`. Investigation runs in project `funnel-doctor-local`: median 7.6 s, longest 10.6 s.
+- Proposals: 6. Three are beyond the three causes and unscored: accounts without an owner (from 2026-05-04), list imports with no alert (2026-05-26) and routing to the system queue for prospects (2026-08-05).
+- Slices that sales leaves alone by policy (customers) produced no proposal.
+- Live: the replay takes 57 to 64 s; investigations in LangSmith project `funnel-doctor-local` took a median of 7.6 s and at most 10.6 s. The cutoff is 12 s.
 - The lag for 2b and 3a comes from `MIN_SUPPORT=15`: the cut cannot exist before 15 unexplained inputs do.
 
 ## Not verified
 
-- S2's catalog and engine. The grade above is my replay with my own approximation of `explained`; run `test_oracle.py` again once S2's catalog is on `dev` (its third test is skipped until then).
-- The 10 s cutoff is tight. A live investigation takes 5 to 10 s; a timeout gives an unscoped proposal, and the replay retries that slice on the next ticks, up to three times. Raising the cutoff to 12 s would make it safer.
-- `explained` is the open design question: it decides whether 1a is noticed. I left `mql_created` failures out of it (see the contract file).
+- S2's engine path (`app/learning/loop.py`): the grade is my replay, with my own `explained` (failed `capture` plus active checks). Run the same grade through the loop when S2 has it end to end.
+- A live investigation takes 5 to 10 s; a timeout gives an unscoped proposal and the replay retries that slice on the next ticks, up to three times.
 - Precision of 1a is 0.60 because the slice `assigned_by = none` also holds 25 imports without alerts.
 - Not run against Neon or Vercel, per the round rules.
