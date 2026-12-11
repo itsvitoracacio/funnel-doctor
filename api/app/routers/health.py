@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import httpx
+import psycopg
 from fastapi import APIRouter, Response
 from psycopg.types.json import Jsonb
 
@@ -24,7 +25,8 @@ LANGSMITH_URL = "https://api.smith.langchain.com/api/v1/info"
 @router.get("", response_model=Health)
 def health() -> Health:
     s = get_settings()
-    return Health(ok=True, env=s.app_env, version=os.getenv("VERCEL_GIT_COMMIT_SHA", s.git_sha)[:7])
+    sha = os.getenv("VERCEL_GIT_COMMIT_SHA") or os.getenv("RENDER_GIT_COMMIT") or s.git_sha
+    return Health(ok=True, env=s.app_env, version=sha[:7])
 
 
 def _timed(fn) -> dict[str, Any]:
@@ -33,18 +35,24 @@ def _timed(fn) -> dict[str, Any]:
     try:
         out = fn()
     except Exception as e:  # a failed check is a result, not an error
-        out = {"ok": False, "error": f"{type(e).__name__}: {str(e)[:200]}"}
+        out = {"ok": False, "required": True, "error": f"{type(e).__name__}: {str(e)[:200]}"}
     out["ms"] = round((time.monotonic() - t0) * 1000)
     return out
+
+
+def _direct(s: Settings) -> psycopg.Connection:
+    # Neon's pooler rejects the statement_timeout startup option, so it is set per transaction instead.
+    return psycopg.connect(s.database_url, connect_timeout=4, options="-c timezone=UTC")
 
 
 def _check_db(s: Settings) -> dict[str, Any]:
     if not s.database_url:
         return {"ok": False, "required": True, "error": "DATABASE_URL is not set"}
-    with connection() as conn:
+    # A direct connection with a short timeout: the shared pool would wait 30 s on a bad URL.
+    with _direct(s) as conn, conn.transaction():
         conn.execute("SET LOCAL statement_timeout = 3000")
-        row = conn.execute("SELECT count(*) AS mqls FROM mql_events").fetchone()
-    return {"ok": True, "required": True, "mql_events": row["mqls"]}
+        row = conn.execute("SELECT count(*) FROM mql_events").fetchone()
+    return {"ok": True, "required": True, "mql_events": row[0]}
 
 
 def _check_slack(s: Settings) -> dict[str, Any]:
@@ -95,7 +103,8 @@ def _check_langsmith(s: Settings) -> dict[str, Any]:
 def _record(source: str, ok: bool, checks: dict[str, Any]) -> bool:
     """Write one heartbeats row. Returns False when the database cannot take it."""
     try:
-        with connection() as conn:
+        with _direct(get_settings()) as conn, conn.transaction():
+            conn.execute("SET LOCAL statement_timeout = 3000")
             conn.execute(
                 "INSERT INTO heartbeats (source, ok, checks) VALUES (%s, %s, %s)", (source, ok, Jsonb(checks))
             )

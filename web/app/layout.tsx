@@ -14,7 +14,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${mono.variable} h-full antialiased`}>
+    <html lang="en" suppressHydrationWarning className={`${mono.variable} h-full antialiased`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: `document.documentElement.dataset.sb=/sidebar_state=false/.test(document.cookie)?"0":"1"` }} />
+      </head>
       <body className="min-h-full font-mono">
         <TooltipProvider>
           <Suspense fallback={null}>

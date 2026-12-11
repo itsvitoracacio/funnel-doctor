@@ -9,11 +9,11 @@ def test_a_tick_from_scratch_is_idempotent_too():
     try:
         empty_state(conn)
         days = (eod(2026, 8, 7), eod(2026, 8, 8), eod(2026, 8, 19), eod(2026, 9, 2))
-        first = [run_tick(conn, d, deliver=False) for d in days]
+        first = [run_tick(conn, d, deliver=False, commit=False) for d in days]
         n = conn.execute(
             "SELECT (SELECT count(*) FROM incidents) i, (SELECT count(*) FROM incident_events) e"
         ).fetchone()
-        second = [run_tick(conn, d, deliver=False) for d in days]
+        second = [run_tick(conn, d, deliver=False, commit=False) for d in days]
         assert sum(r.incidents_opened for r in first) >= 3
         assert sum(r.incidents_opened for r in second) == 0
         assert (
@@ -37,10 +37,9 @@ def test_a_manual_resolve_lets_a_new_episode_open():
         ids = sorted(
             r["incident_id"] for r in conn.execute("SELECT incident_id FROM incidents WHERE cause_id = '3a'")
         )
-        assert ids == [
-            "INC-3a-mql-emea",
-            "INC-3a-mql-emea-2",
-        ]  # new failures after the resolve are a new episode
+        assert (
+            len(ids) == 2 and ids[0] < ids[1]
+        )  # new failures after the resolve are a new episode, a new number
     finally:
         conn.rollback()
         conn.close()

@@ -43,14 +43,16 @@ export function useQueryState() {
   const pathname = usePathname();
   const router = useRouter();
   const set = useCallback(
-    (patch: Record<string, string | null>) => {
+    (patch: Record<string, string | null>, opts?: { push?: boolean }) => {
       const next = new URLSearchParams(sp.toString());
       for (const [k, v] of Object.entries(patch)) {
         if (v === null || v === "") next.delete(k);
         else next.set(k, v);
       }
       const qs = next.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      const url = qs ? `${pathname}?${qs}` : pathname;
+      if (opts?.push) router.push(url, { scroll: false });
+      else router.replace(url, { scroll: false });
     },
     [sp, pathname, router],
   );
@@ -82,7 +84,7 @@ export function useClockState(): Clock {
 
   const raw = sp.get("as_of");
   const param = raw ? clampDay(raw.slice(0, 10)) : null;
-  const frontierDay = sim ? sim.frontier.slice(0, 10) : "2026-09-30";
+  const frontierDay = sim ? sim.frontier.slice(0, 10) : "2026-10-08";
   const day = param ?? frontierDay;
   return {
     sim,

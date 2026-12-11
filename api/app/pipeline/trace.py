@@ -14,22 +14,22 @@ exists. Window-gated failures (no sales activity, status not updated) exist only
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any
 
 from app.constants import FREEMAIL_DOMAINS
 from app.pipeline.source import GRACE, OUTAGE_LOOKBACK, Item, Snapshot
 from app.pipeline.windows import window_end
-from app.schemas import STEPS, EventSummary, Lookup, StepResult
+from app.schemas import STEPS, CheckResult, EventSummary, Lookup, StepResult
 
 LABELS = {
-    "capture": "Captured",
-    "mql_created": "MQL created",
-    "routed": "Routed",
-    "notified": "AD notified",
+    "capture": "Capture",
+    "mql_created": "MQL creation",
+    "routed": "Routing",
+    "notified": "Notification",
     "sales_activity": "Sales activity",
-    "status_updated": "Status updated",
+    "status_updated": "Status update",
 }
 SPECIFIC_CAUSES = ("1a", "2b", "3a")
 HARD_STEPS = ("mql_created", "routed", "notified")  # fail as soon as the row (or its absence) is observable
@@ -55,6 +55,7 @@ class ItemTrace:
     verdict: str
     failed_step: str | None
     cause_id: str | None
+    failed_checks: list[str] = field(default_factory=list)  # added checks that flag the input
 
     def step(self, name: str) -> StepEval:
         return next(s for s in self.steps if s.step == name)
@@ -70,6 +71,29 @@ class ItemTrace:
 
 # ---------------------------------------------------------------- decision
 def evaluate_item(snap: Snapshot, item: Item) -> ItemTrace:
+    t = _evaluate_steps(snap, item)
+    if snap.mode == "learning":
+        t = _learning_view(snap, t)
+    if snap.checks:
+        t.failed_checks = [c.check_id for c in snap.checks if item.item_id in snap.check_hits(c)]
+    return t
+
+
+def _learning_view(snap: Snapshot, t: ItemTrace) -> ItemTrace:
+    """Learning mode (SPEC 12): `routed` and `notified` stay skipped until a check for them is live, and no step
+    names a cause: causes are discovered, not known."""
+    live = snap.live_steps()
+    steps = []
+    for s in t.steps:
+        if s.step in ("routed", "notified") and s.step not in live and s.status != "skipped":
+            s = StepEval(s.step, "skipped", "no_check")
+        elif s.cause_id and not s.cause_id.startswith("generic"):
+            s = replace(s, cause_id=f"generic:{s.step}", entity=None)
+        steps.append(s)
+    return _finish(t.item, steps, t.window_end, t.assigned_to)
+
+
+def _evaluate_steps(snap: Snapshot, item: Item) -> ItemTrace:
     A = snap.as_of
     m = item.mql
     wend = window_end(m.ts, m.priority) if m else None
@@ -80,6 +104,8 @@ def evaluate_item(snap: Snapshot, item: Item) -> ItemTrace:
         steps.append(StepEval("mql_created", "ok", "ok", at=m.ts))
     elif A < item.ts + GRACE:
         steps.append(StepEval("mql_created", "pending", "grace"))
+    elif snap.is_freemail_excluded(item):
+        steps.append(StepEval("mql_created", "skipped", "freemail_stopped"))
     else:
         outage = item.item_id in snap.outage()
         steps.append(
@@ -187,6 +213,22 @@ def evaluate_item(snap: Snapshot, item: Item) -> ItemTrace:
     return _finish(item, steps, wend, assigned_to)
 
 
+def health_outcome(steps: dict[str, str]) -> tuple[str, str]:
+    """(health, outcome) for the two table columns. Outcome is the status step; a skipped status means the input never became an MQL."""
+    health = (
+        "failed"
+        if any(
+            steps.get(k) == "failed"
+            for k in ("capture", "mql_created", "routed", "notified", "sales_activity")
+        )
+        else "healthy"
+    )
+    outcome = {"ok": "worked", "pending": "within_window"}.get(steps.get("status_updated", ""), "unworked")
+    if steps.get("mql_created") == "skipped":  # a free-mail submission expected not to become an MQL
+        outcome = "excluded"
+    return health, outcome
+
+
 def _finish(item: Item, steps: list[StepEval], wend: datetime | None, assigned_to: str | None) -> ItemTrace:
     failed = [s for s in steps if s.status == "failed"]
     if failed:
@@ -214,8 +256,14 @@ def trace_all(snap: Snapshot) -> dict[str, ItemTrace]:
 
 
 # ---------------------------------------------------------------- summaries
-def to_summary(t: ItemTrace, incident_id: str | None = None) -> EventSummary:
+def to_summary(
+    t: ItemTrace, incident_id: str | None = None, incident_ids: list[str] | None = None
+) -> EventSummary:
     i = t.item
+    steps = {s.step: s.status for s in t.steps}
+    health, outcome = health_outcome(steps)
+    if t.failed_checks:
+        health = "failed"
     return EventSummary(
         item_id=i.item_id,
         item_type=i.item_type,
@@ -230,11 +278,15 @@ def to_summary(t: ItemTrace, incident_id: str | None = None) -> EventSummary:
         assigned_to=t.assigned_to,
         priority=i.priority,
         window_end=t.window_end,
-        steps={s.step: s.status for s in t.steps},
+        steps=steps,
         verdict=t.verdict,
+        health=health,
+        outcome=outcome,
         failed_step=t.failed_step,
         cause_id=t.cause_id,
+        failed_checks=t.failed_checks,
         incident_id=incident_id,
+        incident_ids=incident_ids or [],
     )
 
 
@@ -270,12 +322,52 @@ def describe_steps(snap: Snapshot, t: ItemTrace) -> list[StepResult]:
     return out
 
 
+def check_results(snap: Snapshot, t: ItemTrace) -> list[CheckResult]:
+    """Every live check on one input, old rows included: the check applies from its go-live time on all rows."""
+    from app.learning.catalog import applicable
+
+    out = []
+    for c in snap.checks:
+        hit = snap.check_hits(c).get(t.item.item_id)
+        if hit:
+            status, reason = "failed", hit.reason
+        elif not applicable(snap, c.template, c.params, t.item):
+            status, reason = "not_applicable", None
+        else:
+            status, reason = "ok", None
+        out.append(
+            CheckResult(
+                check_id=c.check_id,
+                name=c.name,
+                status=status,
+                active_from=c.active_from,
+                reason=reason,
+                lookups=[
+                    _lk(
+                        c.name,
+                        "checks",
+                        f"checks WHERE check_id = '{c.check_id}'",
+                        [{"template": c.template, "params": c.params}],
+                    )
+                ],
+            )
+        )
+    return out
+
+
 def _describe(snap: Snapshot, t: ItemTrace, s: StepEval, item: Item, m, A: datetime):
     step, code = s.step, s.code
     lookups: list[Lookup] = []
     reason: str | None = None
     wend = t.window_end
-    skipped = "No MQL exists for this input, so there is nothing to {}."
+    skipped = "No MQL exists for this input, so {} cannot be evaluated."
+    if code == "no_check":
+        return (
+            f"{LABELS[step]} is evaluated once a check for it is live.",
+            "Not evaluated.",
+            "No check yet.",
+            lookups,
+        )
 
     if step == "capture":
         expected = "The submission or import is recorded."
@@ -295,7 +387,15 @@ def _describe(snap: Snapshot, t: ItemTrace, s: StepEval, item: Item, m, A: datet
                 "Input recorded",
                 table,
                 q,
-                [{"id": item.item_id, "timestamp": _iso(item.ts), "form_id": item.form_id}],
+                [
+                    {
+                        "id": item.item_id,
+                        "timestamp": _iso(item.ts),
+                        "form_id": item.form_id,
+                        "contact_id": item.contact_id,
+                        "source": item.source,
+                    }
+                ],
             )
         )
         return expected, observed, None, lookups
@@ -303,6 +403,39 @@ def _describe(snap: Snapshot, t: ItemTrace, s: StepEval, item: Item, m, A: datet
     if step == "mql_created":
         expected = "A qualifying submission creates an mql_events row at the same timestamp."
         q = f"mql_events WHERE trigger_submission_id = '{item.item_id}'"
+        lookups.append(
+            _lk(
+                "Contact on this input",
+                "contacts",
+                f"contacts WHERE contact_id = '{item.contact_id}'",
+                [
+                    {
+                        "contact_id": item.contact_id,
+                        "first_name": item.first_name,
+                        "last_name": item.last_name,
+                        "email": item.email,
+                        "account_id": item.account_id,
+                    }
+                ],
+            )
+        )
+        if item.account_id:
+            lookups.append(
+                _lk(
+                    "Account owner now and at the MQL date",
+                    "accounts",
+                    f"accounts WHERE account_id = '{item.account_id}'",
+                    [
+                        {
+                            "account_id": item.account_id,
+                            "current_owner": snap.owner_on(item.account_id, A.date()),
+                            "owner_at_mql": snap.owner_on(item.account_id, (m.ts if m else item.ts).date()),
+                        }
+                    ],
+                    "accounts.ad_owner holds today's owner; both values are rebuilt as of the moment shown "
+                    "by undoing later territory changes.",
+                )
+            )
         if m:
             observed = f"{m.mql_id} created at {m.ts:%Y-%m-%d %H:%M} UTC (priority {m.priority})."
             lookups.append(
@@ -310,8 +443,40 @@ def _describe(snap: Snapshot, t: ItemTrace, s: StepEval, item: Item, m, A: datet
                     "MQL for this submission",
                     "mql_events",
                     q,
-                    [{"mql_id": m.mql_id, "mql_timestamp": _iso(m.ts), "priority": m.priority}],
+                    [
+                        {
+                            "mql_id": m.mql_id,
+                            "mql_timestamp": _iso(m.ts),
+                            "contact_id": m.contact_id,
+                            "trigger_form_id": m.form_id,
+                            "trigger_submission_id": m.submission_id,
+                            "source": item.source,
+                            "mql_source": m.source,
+                            "owner_at_mql": snap.owner_on(item.account_id, m.ts.date()),
+                            "current_owner": snap.owner_on(item.account_id, A.date()),
+                            "priority": m.priority,
+                            "status_today": m.status_today,
+                        }
+                    ],
+                    "source is form_submissions.source (mql_source is mql_events.source); status_today is "
+                    "today's value, not the status as of as_of; both owners are accounts.ad_owner rebuilt "
+                    "as of the MQL date and as_of.",
                 )
+            )
+        elif code == "freemail_stopped":
+            stop = snap.freemail_stop()
+            observed = "No MQL exists for this submission."
+            lookups.append(_lk("MQL for this submission", "mql_events", q, []))
+            lookups.append(
+                _lk(
+                    "Last MQL from a free-mail contact",
+                    "mql_events",
+                    "mql_events JOIN contacts WHERE email domain IN (free-mail domains), latest mql_timestamp",
+                    {"mql_timestamp": _iso(stop)},
+                )
+            )
+            reason = (
+                f"free-mail submissions stopped creating MQLs after {stop:%Y-%m-%d}; treated as intentional"
             )
         elif code == "grace":
             observed = "No MQL yet."
@@ -383,7 +548,7 @@ def _describe(snap: Snapshot, t: ItemTrace, s: StepEval, item: Item, m, A: datet
         return (
             f"{LABELS[step]} follows MQL creation.",
             "Not evaluated.",
-            skipped.format(LABELS[step].lower()),
+            skipped.format(LABELS[step]),
             lookups,
         )
 
@@ -395,9 +560,20 @@ def _describe(snap: Snapshot, t: ItemTrace, s: StepEval, item: Item, m, A: datet
                 "Routing row",
                 "routing_log",
                 f"routing_log WHERE mql_id = '{m.mql_id}'",
-                [{"assigned_to": r.assigned_to, "assigned_at": _iso(r.assigned_at), "reason": r.reason}]
+                [
+                    {
+                        "mql_id": m.mql_id,
+                        "assigned_to": r.assigned_to,
+                        "assigned_at": _iso(r.assigned_at),
+                        "assigned_by": r.assigned_by,
+                        "reason": r.reason,
+                    }
+                ]
                 if r
                 else [],
+                None
+                if r
+                else "No routing_log row for this MQL, so assigned_by and assigned_to are not available.",
             )
         )
         if r is None:

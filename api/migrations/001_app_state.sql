@@ -6,13 +6,13 @@
 CREATE TABLE IF NOT EXISTS sim_state (
   id            int PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   sim_start     timestamptz NOT NULL,      -- first moment of the replay (2026-04-01 00:00 UTC)
-  sim_end       timestamptz NOT NULL,      -- last moment (2026-10-01 00:00 UTC)
+  sim_end       timestamptz NOT NULL,      -- last moment (2026-10-09 00:00 UTC)
   frontier      timestamptz NOT NULL,      -- furthest virtual time the detection engine has processed (alerts only go out up to here)
   tick_seconds  int NOT NULL DEFAULT 86400,-- detection step; one tick = one daily check
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
 INSERT INTO sim_state (id, sim_start, sim_end, frontier)
-VALUES (1, '2026-04-01T00:00:00Z', '2026-10-01T00:00:00Z', '2026-04-01T00:00:00Z')
+VALUES (1, '2026-04-01T00:00:00Z', '2026-10-09T00:00:00Z', '2026-04-01T00:00:00Z')
 ON CONFLICT (id) DO NOTHING;
 
 -- One incident per (cause_id, entity_key) episode. Status is DERIVED from timestamps at read time:

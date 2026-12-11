@@ -17,6 +17,12 @@ from app.pipeline.source import Snapshot, load_snapshot
 from app.pipeline.trace import ItemTrace, describe_steps, trace_all
 
 VALUE_TIERS = ("A", "B", "C")
+SYSTEM_STEPS = (
+    "capture",
+    "mql_created",
+    "routed",
+    "notified",
+)  # steps whose failure can open a generic incident
 
 
 def value_for(t: ItemTrace) -> float:
@@ -78,8 +84,8 @@ class R3a(_SpecificRule):
 
 class Generic:
     """Any input with a failed step that no specific rule claimed: one finding at its first failed step.
-    Work logged but status not updated is left out: it is a pending fix, not an alert.
-    Entity = '<step>:<form_id or reason>'. The runner decides when a group of these becomes an incident (3+ in 7 days)."""
+    Only system steps count (capture, mql_created, routed, notified); sales_activity and status_updated never do.
+    Entity = '<step>:<form_id or reason>'. The runner decides when a group of these becomes an incident (15+ in 28 days)."""
 
     id = "R-generic"
     cause_id = "generic"
@@ -94,9 +100,9 @@ class Generic:
             if t.verdict != "failed" or t.failed_causes & {"1a", "2b", "3a"}:
                 continue
             first = t.failed[0]
-            if first.step == "status_updated":
-                # Work was logged in the window (sales_activity is ok) but the status never moved: a pending fix
-                # (train reps or automate the update), not an alert. The input stays `failed` in the event list.
+            if first.step not in SYSTEM_STEPS:
+                # Sales activity and status update are about people, not the system: the input stays `unworked`
+                # in Monitor and in the counts, but never opens or joins a generic incident.
                 continue
             out.append(
                 _finding(snap, t, first.step, first.cause_id, generic_entity(t, first.step, first.code))

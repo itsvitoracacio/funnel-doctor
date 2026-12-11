@@ -2,166 +2,257 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ClockCtx, useClock, useClockState, useHref } from "@/lib/hooks";
-import { post, refresh, type S } from "@/lib/api";
-import { SIM_END, SIM_START, TOTAL_DAYS, addDays, asOfIso, dayIndex, fmtDt, toDay, dayMs } from "@/lib/time";
-import { Button } from "@/components/ui/button";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Activity, BarChart3, ListChecks, Server, Stethoscope, X } from "lucide-react";
+import { ClockCtx, useApi, useClock, useClockState, useHref, useQueryState } from "@/lib/hooks";
+import type { S } from "@/lib/api";
+import { fmtDt } from "@/lib/time";
+import { ActorFooter } from "@/components/actor-dialog";
+import { DeLorean } from "@/components/delorean";
+import { TimeBar } from "@/components/time-bar";
 import { Input } from "@/components/ui/input";
-import { Slider } from "@/components/ui/slider";
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarRail,
+  SidebarTrigger,
+  useSidebar,
+} from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 
 const NAV = [
-  { href: "/", label: "monitor" },
-  { href: "/incidents", label: "incidents" },
-  { href: "/weekly", label: "weekly" },
-  { href: "/system", label: "system" },
+  { href: "/", label: "Monitor", icon: Activity },
+  { href: "/incidents", label: "Incidents", icon: ListChecks },
+  { href: "/weekly", label: "Weekly", icon: BarChart3 },
+  { href: "/system", label: "System", icon: Server },
 ];
 
+const ShellCtx = createContext<{ actionsEl: HTMLElement | null }>({ actionsEl: null });
+
+/** Render children into the right-hand side of the top bar (the page's own buttons). */
+export function TopActions({ children }: { children: ReactNode }) {
+  const { actionsEl } = useContext(ShellCtx);
+  return actionsEl ? createPortal(children, actionsEl) : null;
+}
+
+/** True once the browser has taken over; false in the server HTML and during hydration. */
+const useMounted = () => useSyncExternalStore(() => () => {}, () => true, () => false);
+
+/** Until the browser can read the stored sidebar state, show a still sidebar-shaped placeholder (its width comes from an inline script in the layout). */
 export function Shell({ children }: { children: ReactNode }) {
+  return useMounted() ? <ShellInner>{children}</ShellInner> : <div aria-hidden className="sb-placeholder fixed inset-y-0 left-0 border-r bg-sidebar" />;
+}
+
+function ShellInner({ children }: { children: ReactNode }) {
   const clock = useClockState();
+  const [actionsEl, setActionsEl] = useState<HTMLElement | null>(null);
+  const [open, setOpen] = useState(() => !document.cookie.split("; ").includes("sidebar_state=false"));
+  const [timeOpen, setTimeOpen] = useState(false);
+
+  useEffect(() => {
+    if (!timeOpen) return;
+    const k = (e: KeyboardEvent) => e.key === "Escape" && setTimeOpen(false);
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [timeOpen]);
+
   return (
     <ClockCtx.Provider value={clock}>
-      <TopBar />
-      <main className="mx-auto w-full max-w-6xl px-4 pb-24 pt-6 sm:px-6">{children}</main>
+      <ShellCtx.Provider value={{ actionsEl }}>
+        <SidebarProvider open={open} onOpenChange={setOpen}>
+          <AppSidebar />
+          <SidebarInset className="min-w-0">
+            <TopBar setActionsEl={setActionsEl} />
+            <main className="w-full flex-1 px-4 pb-5 pt-5 sm:px-6">{children}</main>
+          </SidebarInset>
+        </SidebarProvider>
+        {timeOpen && (
+          <div className="fixed bottom-16 left-1/2 z-40 w-[min(84rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-lg border bg-background p-3 shadow-lg sm:bottom-4">
+            <TimeBar />
+          </div>
+        )}
+        <button
+          type="button"
+          aria-label={timeOpen ? "close time travel" : "open time travel"}
+          aria-expanded={timeOpen}
+          title="time travel"
+          onClick={() => setTimeOpen((o) => !o)}
+          className={cn(
+            "fixed bottom-4 right-4 z-50 flex size-12 items-center justify-center rounded-full border bg-background shadow-md hover:bg-hover",
+            timeOpen && "bg-hover",
+          )}
+        >
+          <DeLorean className="w-10" />
+        </button>
+      </ShellCtx.Provider>
     </ClockCtx.Provider>
   );
 }
 
-/** Advance the simulation up to the end of `day`. Returns false if it failed. */
-export async function advanceTo(day: string, deliver: boolean) {
-  await post<S["AdvanceResult"]>("/api/sim/advance", { to: asOfIso(day), deliver });
-  refresh();
+/** Name and collapse button on one row; collapsed, only the logo icon (it expands the sidebar). */
+function Brand() {
+  const { state, toggleSidebar } = useSidebar();
+  const href = useHref();
+  if (state === "collapsed")
+    return (
+      <button type="button" onClick={toggleSidebar} aria-label="expand sidebar" title="expand sidebar" className="flex size-8 items-center justify-center hover:bg-hover">
+        <Stethoscope className="size-4" />
+      </button>
+    );
+  return (
+    <div className="flex items-center justify-between gap-2 pl-2">
+      <Link href={href("/")} className="flex items-center gap-2 overflow-hidden whitespace-nowrap text-sm font-bold tracking-tight">
+        <Stethoscope className="size-4 shrink-0" />
+        Funnel Doctor
+      </Link>
+      <SidebarTrigger />
+    </div>
+  );
 }
 
-function TopBar() {
-  const c = useClock();
+function AppSidebar() {
   const pathname = usePathname();
   const href = useHref();
-  const [playing, setPlaying] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const [slider, setSlider] = useState<number | null>(null);
-  const dayRef = useRef(c.day);
-  useEffect(() => {
-    dayRef.current = c.day;
-  }, [c.day]);
-  const frontierDay = c.sim?.frontier.slice(0, 10) ?? SIM_END;
-  const pastFrontier = !!c.sim && asOfIso(c.day) > c.sim.frontier;
-
-  const doAdvance = async (day: string) => {
-    setBusy(true);
-    setErr(null);
-    try {
-      await advanceTo(day, c.deliver);
-    } catch (e) {
-      setErr((e as Error).message);
-      return false;
-    } finally {
-      setBusy(false);
-    }
-    return true;
-  };
-
-  useEffect(() => {
-    if (!playing) return;
-    const id = setInterval(async () => {
-      const next = addDays(dayRef.current, 1);
-      if (next > SIM_END) return setPlaying(false);
-      if (c.sim && asOfIso(next) > c.sim.frontier && !(await doAdvance(next))) return setPlaying(false);
-      c.setDay(next);
-    }, 900);
-    return () => clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, c.sim, c.deliver]);
-
+  const { asOf, sim } = useClock();
+  const inc = useApi<S["IncidentSummary"][]>("/api/incidents", { as_of: asOf });
+  const openCount = (inc.data ?? []).filter((i) => i.status === "open" || i.status === "acknowledged").length;
   return (
-    <header className="sticky top-0 z-20 bg-background/95 backdrop-blur">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-1 px-4 pt-3 sm:px-6">
-        <Link href={href("/")} className="text-sm font-bold tracking-tight">
-          funnel-doctor
-        </Link>
-        <nav className="flex gap-4 text-sm">
+    <Sidebar collapsible="icon" className="border-r">
+      <SidebarHeader className="h-12 justify-center">
+        <Brand />
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarMenu className="px-2">
           {NAV.map((n) => {
             const on = n.href === "/" ? pathname === "/" || pathname.startsWith("/events") : pathname.startsWith(n.href);
             return (
-              <Link
-                key={n.href}
-                href={href(n.href)}
-                className={cn("underline-offset-4 hover:underline", on ? "font-semibold underline" : "text-muted-foreground")}
-              >
-                {n.label}
-              </Link>
+              <SidebarMenuItem key={n.href}>
+                <SidebarMenuButton asChild isActive={on} tooltip={n.label}>
+                  <Link href={href(n.href)}>
+                    <n.icon />
+                    <span>{n.label}</span>
+                  </Link>
+                </SidebarMenuButton>
+                {n.href === "/incidents" && openCount > 0 && <SidebarMenuBadge className="text-accent-red">{openCount}</SidebarMenuBadge>}
+              </SidebarMenuItem>
             );
           })}
-        </nav>
-        <span className="ml-auto text-xs text-muted-foreground" title="the simulation frontier: how far the system has run">
-          frontier {c.sim ? fmtDt(c.sim.frontier) : "…"}
-        </span>
-      </div>
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 px-4 pb-3 pt-2 text-xs sm:px-6">
-        <span className="text-muted-foreground">as of</span>
-        <Button variant="ghost" size="xs" aria-label="back one week" onClick={() => c.setDay(addDays(c.day, -7))} disabled={c.day <= SIM_START}>
-          ◂ wk
-        </Button>
-        <Input
-          type="date"
-          aria-label="as of date"
-          min={SIM_START}
-          max={SIM_END}
-          value={c.day}
-          onChange={(e) => e.target.value && c.setDay(e.target.value)}
-          className="h-7 w-36 px-2 text-xs md:text-xs"
-        />
-        <Button variant="ghost" size="xs" aria-label="forward one week" onClick={() => c.setDay(addDays(c.day, 7))} disabled={c.day >= SIM_END}>
-          wk ▸
-        </Button>
-        <Slider
-          aria-label="as of day"
-          className="min-w-32 flex-1 basis-40"
-          min={0}
-          max={TOTAL_DAYS}
-          step={1}
-          value={[slider ?? dayIndex(c.day)]}
-          onValueChange={(v) => setSlider(v[0])}
-          onValueCommit={(v) => {
-            setSlider(null);
-            c.setDay(toDay(dayMs(SIM_START) + v[0] * 86_400_000));
-          }}
-        />
-        <Button
-          variant={playing ? "secondary" : "ghost"}
-          size="xs"
-          aria-label={playing ? "pause" : "play one day at a time"}
-          onClick={() => setPlaying((p) => !p)}
-          disabled={!playing && c.day >= SIM_END}
+        </SidebarMenu>
+      </SidebarContent>
+      <SidebarFooter className="px-4 text-[11px] text-muted-foreground group-data-[collapsible=icon]:hidden">
+        <div>frontier {sim ? fmtDt(sim.frontier) : "…"}</div>
+        <ActorFooter />
+      </SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
+  );
+}
+
+function crumbs(pathname: string): { label: string; href?: string }[] {
+  const [a, b] = pathname.split("/").filter(Boolean);
+  if (!a) return [{ label: "Monitor" }];
+  if (a === "events") return [{ label: "Monitor", href: "/" }, { label: decodeURIComponent(b ?? "") }];
+  if (a === "incidents") return b ? [{ label: "Incidents", href: "/incidents" }, { label: decodeURIComponent(b) }] : [{ label: "Incidents" }];
+  return [{ label: a[0].toUpperCase() + a.slice(1) }];
+}
+
+function TopBar({ setActionsEl }: { setActionsEl: (el: HTMLElement | null) => void }) {
+  const pathname = usePathname();
+  const href = useHref();
+  const c = useClock();
+  const qs = useQueryState();
+  const items = crumbs(pathname);
+  const searchable = pathname === "/" || pathname === "/incidents";
+  const q = qs.get("q") ?? "";
+  const [draft, setDraft] = useState(q);
+  const [prevQ, setPrevQ] = useState(q);
+  if (q !== prevQ) {
+    setPrevQ(q);
+    setDraft(q);
+  }
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (draft === q) return;
+    const t = setTimeout(() => qs.set({ q: draft, offset: null }), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft]);
+
+  useEffect(() => {
+    if (!searchable) return;
+    const k = (e: KeyboardEvent) => {
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName);
+      if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing)) {
+        e.preventDefault();
+        input.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [searchable]);
+
+  const frontierDay = c.sim?.frontier.slice(0, 10);
+  const travelling = c.explicit && c.day !== frontierDay;
+
+  return (
+    <header className="sticky top-0 z-20 flex h-12 items-center gap-2 bg-background/95 px-3 backdrop-blur sm:px-4">
+      <Breadcrumb className="min-w-0">
+        <BreadcrumbList className="flex-nowrap text-xs sm:text-sm">
+          {items.map((it, n) => (
+            <BreadcrumbItem key={n} className={cn("min-w-0", n < items.length - 1 && "hidden sm:inline-flex")}>
+              {it.href ? (
+                <BreadcrumbLink asChild>
+                  <Link href={href(it.href)}>{it.label}</Link>
+                </BreadcrumbLink>
+              ) : (
+                <BreadcrumbPage className="truncate font-semibold">{it.label}</BreadcrumbPage>
+              )}
+              {n < items.length - 1 && <BreadcrumbSeparator className="hidden sm:block" />}
+            </BreadcrumbItem>
+          ))}
+        </BreadcrumbList>
+      </Breadcrumb>
+      {travelling && (
+        <button
+          type="button"
+          onClick={c.clear}
+          title="back to the frontier"
+          className="flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs hover:bg-hover"
         >
-          {playing ? "❚❚ pause" : "▶ play"}
-        </Button>
-        <Button
-          variant="outline"
-          size="xs"
-          disabled={!pastFrontier || busy}
-          onClick={() => doAdvance(c.day)}
-          title={pastFrontier ? `advance the simulation from ${frontierDay} to ${c.day}` : "as of is not past the frontier"}
-        >
-          {busy ? "… advancing" : "advance"}
-        </Button>
-        <label className="flex items-center gap-1 text-muted-foreground" title="send real alerts while advancing">
-          <input type="checkbox" checked={c.deliver} onChange={(e) => c.setDeliver(e.target.checked)} />
-          deliver
-        </label>
-        {c.explicit && (
-          <Button variant="ghost" size="xs" onClick={c.clear}>
-            now
-          </Button>
-        )}
-        {err && (
-          <span role="alert" className="basis-full break-all font-bold text-accent-red">
-            ✗ {err}
-          </span>
+          as of {c.day} <X className="size-3" />
+        </button>
+      )}
+      <div className="mx-auto hidden min-w-0 max-w-md flex-1 sm:block">
+        {searchable && (
+          <Input
+            ref={input}
+            type="search"
+            name="table-filter"
+            autoComplete="off"
+            data-1p-ignore
+            data-lpignore="true"
+            data-bwignore="true"
+            data-form-type="other"
+            aria-label="search"
+            placeholder={pathname === "/" ? "search id, email, form, MQL…   /" : "search id, cause, entity…   /"}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            className="h-8 text-xs md:text-xs"
+          />
         )}
       </div>
+      <div ref={setActionsEl} className="ml-auto flex shrink-0 items-center gap-2 sm:ml-0" />
     </header>
   );
 }

@@ -27,7 +27,10 @@ An input is a form submission or a list-import MQL. The system checks every inpu
 - A step is `pending` while its window is still open at `as_of`. A pending step is never a failure.
 - A step is `skipped` only when its input does not exist (no MQL, so nothing can be routed). Otherwise every step is evaluated independently.
 - `failed_step` = the first failed step in order. The item's `cause_id` and incident come from it.
-- Verdict: `failed` (any step failed), `in_progress` (none failed, some pending), `healthy` (all ok).
+- Two table columns, computed from the steps (`EventSummary.health` and `.outcome`):
+  - Health: `failed` when capture, mql_created, routed, notified or sales_activity failed (or an added check failed); otherwise `healthy`.
+  - Outcome: `worked` (status moved off MQL within the window), `unworked` (it did not, or the input never became an MQL), `within_window` (still open), `excluded` (an input that was expected not to become an MQL: a free-mail submission after the date free-mail contacts stopped creating MQLs, derived from the data as of `as_of`; it is healthy and is not counted as unworked).
+- The legacy three-way `verdict` stays in the API (`failed`, `in_progress`, `healthy`) for the activity chart.
 
 ## 2. Time: a virtual clock and a frontier
 
@@ -53,16 +56,18 @@ A rule is a pure function `evaluate(conn, as_of) -> list[Finding]` (`app/engine/
 
 Work logged inside the response window with the status never updated is a pending fix (cause 5), not an alert: the weekly `corrected` series counts it as worked, and no incident opens for it. An item with no activity and no status change still alerts.
 
-The generic rule opens an incident only at 3+ findings for the same entity within 7 days, so a single stray failure does not page anyone. Specific rules open on the first finding.
+The generic rule covers only the steps that break the system (capture, mql_created, routed, notified); failures at sales_activity and status_updated never open or join a generic incident, and those inputs stay `unworked` in Monitor and the counts. It opens an incident only at 15+ findings for the same entity within 28 days (`GENERIC_MIN_FINDINGS` in `engine/runner.py`), so a single stray failure does not page anyone. Specific rules open on the first finding.
 
 ### Incidents
 
+- Incidents group by root cause: 1a by the changelog change (one incident for both v2 forms), 2b by the territory change (one incident for all its old ADs), 3a by channel, generic by step and form. Findings of the same key attach to the existing incident at any rate; the 15-findings rule applies only to opening, and its window is 28 days. A finding that arrives after a person resolved the incident opens a `prevention_breach` incident linked to it.
 - One incident per `(cause_id, entity_key)` episode. Findings attach to it (`incident_findings`); count and value at any `as_of` = findings with `found_at <= as_of`.
-- `opened_at` = the tick at which the first finding was seen. Status is derived from timestamps, never stored: `resolved` if `resolved_at <= as_of`; else `acknowledged` if `acknowledged_at <= as_of`; else `open`.
+- Incident ids are `INC-001` to `INC-999`, a single sequence in order of opening (prevention breaches included). Cause and entity are separate fields.
+- `opened_at` = the tick at which the first finding was seen. Status is derived from timestamps, never stored: after `resolved_at <= as_of` it is `monitoring` until `monitoring_until` and `archived` after it (or plain `resolved` when no prevention check is live); else `acknowledged` if `acknowledged_at <= as_of`; else `open`. `acknowledged_by` and `resolved_by` hold the name typed in the browser.
 - Auto-resolve: an incident resolves when its entity has produced no new finding for 7 days *and* the rule's condition no longer holds for new events. In this dataset 1a, 2b and 3a never recover, so they stay open and breach their SLAs: that is the point of the demo. Manual `acknowledge` and `resolve` set the timestamp to the frontier.
-- Severity and SLA (`app/sla.py`): critical = a stage is fully broken (a form with zero MQLs, a channel with 100% failures); high = a segment is affected or value at stake is at least $250k; medium = everything else. SLA hours are virtual: critical ack 4h / resolve 24h, high 24h / 72h, medium 72h / 168h. The first tick after `sla_*_due_at` passes records an `sla_breach` event and sends one `sla_breach` alert.
+- Severity and SLA (`app/sla.py`), by value and priority only, never by cause: critical = value at stake of $500k or more; high = any P1 item (a demo or partner submission, including one that never became an MQL) or $250k or more; medium = everything else. SLA hours are virtual: critical acknowledge in 4h / resolve in 24h, high 24h / 72h, medium 72h / 168h, counted from `opened_at`. Severity only goes up while an incident is open and the SLA follows it. The first tick after a due time passes records an `sla_breach` event stamped with the due time and sends one `sla_breach` alert.
 - Value at stake = `VALUE_PER_LEAD_USD` ($34,166) per finding whose account is tier A, B or C; $0 otherwise (the Prioritization tab of the EDA).
-- Timeline events (`incident_events`): `detected`, `diagnosed`, `alert_sent`, `alert_failed`, `acknowledged`, `sla_breach`, `updated`, `resolved`.
+- Timeline events (`incident_events`): `detected`, `diagnosed`, `alert_sent`, `alert_failed`, `acknowledged`, `sla_breach`, `updated`, `resolved`, `proposal`, `prevention_applied`, `fix_confirmed`, `monitoring_day`, `prevention_breach`.
 
 ## 4. The agent (LangGraph, LangChain, OpenAI, traced in LangSmith)
 
@@ -153,3 +158,25 @@ Each file has one owner. Sessions touch only their own. Need a change elsewhere:
 6. The weekly chart shows the reported, recomputed and corrected series; verification shows 0 diffs reported vs recomputed; any bar drills down to its MQLs.
 7. Breaking the system (a bad `DATABASE_URL` on dev) makes the watchdog email within 10 minutes.
 8. `dev` and `prod` run on separate databases and the panel can open the `prod` URL without logging in.
+
+## 12. The learning loop (detection mode `learning`)
+
+`DETECTION_MODE=seeded` (default until the loop is verified) is the engine of sections 1 to 5: rules R-1a, R-2b, R-3a and the generic rule exist from the first day. `DETECTION_MODE=learning` starts with what the team knew in April and discovers the rest while the clock advances. The three known causes never appear in learning-mode code. They live only in `app/constants.py` (`ORACLE_CAUSE_COUNTS`) and in the oracle test, which grades the result.
+
+Baseline in learning mode: The six steps exist in the API, but `routed` and `notified` stay `skipped` ("no check yet") until a check for them goes live. `capture`, `mql_created`, `sales_activity` and `status_updated` run from day one. The outcome column (`worked`, `unworked`, `within_window`) runs from day one too, and it is the signal that starts everything.
+
+Each daily tick, after the active checks have run:
+
+1. Notice. Unexplained inputs are those with outcome `unworked` and no failure from any active check or step before `sales_activity`.
+2. Scope (`app/learning/cuts.py`, deterministic, no LLM). Build one wide feature table with a row per input, joining every entity (MQL, contact, account, AD, campaign, form submission, territory change, opportunity); columns come from the schema, and numbers and dates are bucketed (week, weekday, value band). Search cuts of one condition, then of two conditions built only from one-condition cuts that cover at least `MIN_SUPPORT` unworked inputs. A cut survives when purity (unworked share inside the cut, counted from its first unworked input) is at least 0.95 and support is at least 15. Stop at the first level that yields survivors. Remove the covered inputs and repeat for further causes. Shuffle the unworked labels 20 times and record the median number of pure cuts of the same size as `chance_matches`. No survivor at two conditions means unscoped: the incident carries the best partial cut and a person takes over.
+3. Diagnose (S3's agent, LangGraph, traced in LangSmith). From the shortlist it states hypotheses and verifies each with read-only queries limited to data up to `as_of`; supported, refuted or inconclusive, evidence kept.
+4. Propose a prevention (`Proposal`): a check chosen from the catalog with its parameters, a backtest over the past (`caught`, `false_positives`), and a fix part (external request text plus the number of affected inputs). The proposal waits.
+5. Approve (one click, `POST /api/proposals/{id}/approve`, actor stamped). The prevention part is internal: the check goes live at the approval time and appears in the `check_results` of every row it applies to, old rows included. The fix part is external: it becomes `awaiting_confirmation` until a person confirms it (`/confirm`, part `fix`). Reject needs a reason; there are no edits.
+6. When the fix is confirmed, the incident resolves (`resolved_by` = the confirming person) and `monitoring_until` = `resolved_at` + 30 virtual days.
+7. Confirm, daily for those 30 days: a deterministic count of new inputs flagged by the live check. A new flag after the fix opens a `prevention_breach` incident (`kind`, `check_id`) with the same severity, SLA and alert rules. After the window the incident is `archived`. `Proposal.monitoring` carries days checked and breaches.
+
+Catalog: About 14 to 16 parameterized check templates over all the tables, written broadly (delivery failed on a channel, owner inactive at assignment, owner is the old AD of a territory change, form with submissions and no MQL, routed to the system queue, import with no alert, activity logged with no status change, a country with no territory, and others). At least four match nothing in the data, so a correct choice means something. A check is a pure function of the snapshot: same data and `as_of` give the same result.
+
+Grading: `api/tests/test_oracle.py` replays learning mode to 2026-10-01 with `auto_approve` and checks, for each known cause: a proposal exists whose scope overlaps its items by at least 80%, the day it was proposed relative to the first bad item, and the number of wrong proposals. The same numbers go to LangSmith as an eval. Anything found beyond the three is reported as unscored.
+
+Cut line: If the loop is not verified in time, `DETECTION_MODE=seeded` ships and this section reads as the design.

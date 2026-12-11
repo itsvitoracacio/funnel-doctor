@@ -49,22 +49,29 @@ def get_incident(
     return d
 
 
-def _act(conn: psycopg.Connection, incident_id: str, kind: str, note: str | None) -> IncidentDetail:
+def _act(
+    conn: psycopg.Connection, incident_id: str, kind: str, note: str | None, actor: str | None
+) -> IncidentDetail:
     row = conn.execute("SELECT * FROM incidents WHERE incident_id = %s FOR UPDATE", (incident_id,)).fetchone()
     if row is None:
         raise HTTPException(404, "incident not found")
     at = max(read.frontier(conn), row["opened_at"])
-    detail = {"note": note} if note else {}
+    who = (actor or "").strip() or "unknown"
+    detail = {"actor": who, **({"note": note} if note else {})}
     if kind == "acknowledge" and row["acknowledged_at"] is None and row["resolved_at"] is None:
-        conn.execute("UPDATE incidents SET acknowledged_at = %s WHERE incident_id = %s", (at, incident_id))
+        conn.execute(
+            "UPDATE incidents SET acknowledged_at = %s, acknowledged_by = %s WHERE incident_id = %s",
+            (at, who, incident_id),
+        )
         conn.execute(
             "INSERT INTO incident_events (incident_id, at, kind, detail) VALUES (%s, %s, 'acknowledged', %s)",
             (incident_id, at, Jsonb(detail)),
         )
     if kind == "resolve" and row["resolved_at"] is None:
         conn.execute(
-            "UPDATE incidents SET resolved_at = %s, resolution_kind = 'manual' WHERE incident_id = %s",
-            (at, incident_id),
+            "UPDATE incidents SET resolved_at = %s, resolution_kind = 'manual', resolved_by = %s "
+            "WHERE incident_id = %s",
+            (at, who, incident_id),
         )
         conn.execute(
             "INSERT INTO incident_events (incident_id, at, kind, detail) VALUES (%s, %s, 'resolved', %s)",
@@ -79,7 +86,7 @@ def acknowledge(
 ) -> IncidentDetail:
     if conn is None:
         return get_incident(incident_id, None, None)
-    return _act(conn, incident_id, "acknowledge", body.note if body else None)
+    return _act(conn, incident_id, "acknowledge", body.note if body else None, body.actor if body else None)
 
 
 @router.post("/{incident_id}/resolve", response_model=IncidentDetail)
@@ -88,4 +95,4 @@ def resolve(
 ) -> IncidentDetail:
     if conn is None:
         return get_incident(incident_id, None, None)
-    return _act(conn, incident_id, "resolve", body.note if body else None)
+    return _act(conn, incident_id, "resolve", body.note if body else None, body.actor if body else None)

@@ -302,6 +302,23 @@
             }
           },
           {
+            "name": "day",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Day"
+            }
+          },
+          {
             "name": "offset",
             "in": "query",
             "required": false,
@@ -332,6 +349,57 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/EventsPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events/activity": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Activity",
+        "description": "Daily counts of inputs by verdict, plus incidents opened and alerts dispatched, for the Monitor chart.",
+        "operationId": "activity_api_events_activity_get",
+        "parameters": [
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivitySeries"
                 }
               }
             }
@@ -443,7 +511,9 @@
                   "enum": [
                     "open",
                     "acknowledged",
-                    "resolved"
+                    "resolved",
+                    "monitoring",
+                    "archived"
                   ],
                   "type": "string"
                 },
@@ -927,10 +997,388 @@
           }
         }
       }
+    },
+    "/api/checks": {
+      "get": {
+        "tags": [
+          "learning"
+        ],
+        "summary": "List Checks",
+        "operationId": "list_checks_api_checks_get",
+        "parameters": [
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Check"
+                  },
+                  "title": "Response List Checks Api Checks Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/proposals": {
+      "get": {
+        "tags": [
+          "learning"
+        ],
+        "summary": "List Proposals",
+        "operationId": "list_proposals_api_proposals_get",
+        "parameters": [
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "incident_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Incident Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Proposal"
+                  },
+                  "title": "Response List Proposals Api Proposals Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/proposals/{proposal_id}": {
+      "get": {
+        "tags": [
+          "learning"
+        ],
+        "summary": "Get Proposal",
+        "operationId": "get_proposal_api_proposals__proposal_id__get",
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Proposal Id"
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proposal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/proposals/{proposal_id}/approve": {
+      "post": {
+        "tags": [
+          "learning"
+        ],
+        "summary": "Approve",
+        "operationId": "approve_api_proposals__proposal_id__approve_post",
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Proposal Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposalDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proposal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/proposals/{proposal_id}/reject": {
+      "post": {
+        "tags": [
+          "learning"
+        ],
+        "summary": "Reject",
+        "operationId": "reject_api_proposals__proposal_id__reject_post",
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Proposal Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposalDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proposal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/proposals/{proposal_id}/confirm": {
+      "post": {
+        "tags": [
+          "learning"
+        ],
+        "summary": "Confirm",
+        "operationId": "confirm_api_proposals__proposal_id__confirm_post",
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Proposal Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposalConfirm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proposal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "ActivitySeries": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DailyActivity"
+            },
+            "type": "array",
+            "title": "Days",
+            "description": "every day from sim_start to sim_end; days after as_of are all zero. Verdicts are as of as_of."
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "days"
+        ],
+        "title": "ActivitySeries"
+      },
       "AdvanceRequest": {
         "properties": {
           "to": {
@@ -943,6 +1391,12 @@
             "title": "Deliver",
             "description": "False = run detection but do not send alerts (backfill)",
             "default": true
+          },
+          "auto_approve": {
+            "type": "boolean",
+            "title": "Auto Approve",
+            "description": "Replay only (learning mode): approve every proposal the moment it is made, as actor 'auto'",
+            "default": false
           }
         },
         "type": "object",
@@ -1071,6 +1525,286 @@
           "status"
         ],
         "title": "AlertDelivery"
+      },
+      "Backtest": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of"
+          },
+          "caught": {
+            "type": "integer",
+            "title": "Caught",
+            "description": "Past unworked inputs the check would have flagged"
+          },
+          "false_positives": {
+            "type": "integer",
+            "title": "False Positives",
+            "description": "Past worked inputs the check would have flagged"
+          },
+          "earliest_catch_lead_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Earliest Catch Lead Hours",
+            "description": "How long before the response window closed the check would have fired, on average"
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "caught",
+          "false_positives"
+        ],
+        "title": "Backtest"
+      },
+      "Check": {
+        "properties": {
+          "check_id": {
+            "type": "string",
+            "title": "Check Id",
+            "description": "CHK-001 ..."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "template": {
+            "type": "string",
+            "title": "Template",
+            "description": "Catalog template id, e.g. 'delivery_failed', 'owner_inactive'"
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Params",
+            "default": {}
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "baseline",
+              "proposed",
+              "active",
+              "retired"
+            ],
+            "title": "Status"
+          },
+          "active_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active From"
+          },
+          "proposal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Id"
+          },
+          "fired_count": {
+            "type": "integer",
+            "title": "Fired Count",
+            "description": "Inputs flagged at as_of",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "check_id",
+          "name",
+          "template",
+          "status"
+        ],
+        "title": "Check"
+      },
+      "CheckResult": {
+        "properties": {
+          "check_id": {
+            "type": "string",
+            "title": "Check Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "failed",
+              "pending",
+              "not_applicable"
+            ],
+            "title": "Status"
+          },
+          "active_from": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Active From",
+            "description": "Virtual time the check went live; it is evaluated on older rows too"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "lookups": {
+            "items": {
+              "$ref": "#/components/schemas/Lookup"
+            },
+            "type": "array",
+            "title": "Lookups",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "check_id",
+          "name",
+          "status",
+          "active_from"
+        ],
+        "title": "CheckResult",
+        "description": "One added check (learned by the system) evaluated on one input. Shown in the row panel after the six steps."
+      },
+      "Cut": {
+        "properties": {
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/CutCondition"
+            },
+            "type": "array",
+            "title": "Conditions",
+            "description": "At most two"
+          },
+          "support": {
+            "type": "integer",
+            "title": "Support",
+            "description": "Unworked inputs inside the cut"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "All inputs inside the cut, since its start date"
+          },
+          "purity": {
+            "type": "number",
+            "title": "Purity"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At",
+            "description": "First unworked input of the cut"
+          },
+          "chance_matches": {
+            "type": "integer",
+            "title": "Chance Matches",
+            "description": "Pure cuts of the same size found when the unworked labels are shuffled (false-discovery count)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "conditions",
+          "support",
+          "total",
+          "purity",
+          "chance_matches"
+        ],
+        "title": "Cut",
+        "description": "A slice of the unworked inputs (one or two conditions). `purity` is the share of inputs inside it that are unworked."
+      },
+      "CutCondition": {
+        "properties": {
+          "dimension": {
+            "type": "string",
+            "title": "Dimension",
+            "description": "Feature-table column, e.g. 'channel', 'owner_active_at_assignment', 'form_id'"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dimension",
+          "value"
+        ],
+        "title": "CutCondition"
+      },
+      "DailyActivity": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day",
+            "description": "UTC calendar day (virtual time) of the input's timestamp"
+          },
+          "healthy": {
+            "type": "integer",
+            "title": "Healthy"
+          },
+          "in_progress": {
+            "type": "integer",
+            "title": "In Progress"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "incidents_opened": {
+            "type": "integer",
+            "title": "Incidents Opened",
+            "description": "incidents whose opened_at falls on this day"
+          },
+          "alerts_sent": {
+            "type": "integer",
+            "title": "Alerts Sent",
+            "description": "distinct (incident, kind) alerts dispatched on this day, dry runs included"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "healthy",
+          "in_progress",
+          "failed",
+          "incidents_opened",
+          "alerts_sent"
+        ],
+        "title": "DailyActivity"
       },
       "DeepHealth": {
         "properties": {
@@ -1296,6 +2030,15 @@
             ],
             "title": "Window End"
           },
+          "incident_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Incident Ids",
+            "description": "Incidents (any status) whose findings include this row",
+            "default": []
+          },
           "steps": {
             "additionalProperties": {
               "type": "string",
@@ -1326,7 +2069,28 @@
               "in_progress",
               "failed"
             ],
-            "title": "Verdict"
+            "title": "Verdict",
+            "description": "Legacy three-way verdict. The table shows `health` and `outcome` instead."
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "failed"
+            ],
+            "title": "Health",
+            "description": "failed when any of capture, mql_created, routed, notified, sales_activity failed, or an added check failed"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "within_window",
+              "worked",
+              "unworked",
+              "excluded"
+            ],
+            "title": "Outcome",
+            "description": "worked = status moved off MQL within the window; unworked = it did not (or the input never became an MQL); within_window = still open"
           },
           "failed_step": {
             "anyOf": [
@@ -1346,6 +2110,15 @@
               }
             ],
             "title": "Failed Step"
+          },
+          "failed_checks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Failed Checks",
+            "description": "check_ids of added checks that failed on this row",
+            "default": []
           },
           "cause_id": {
             "anyOf": [
@@ -1376,6 +2149,14 @@
             "type": "array",
             "title": "Steps Detail"
           },
+          "check_results": {
+            "items": {
+              "$ref": "#/components/schemas/CheckResult"
+            },
+            "type": "array",
+            "title": "Check Results",
+            "default": []
+          },
           "incident": {
             "anyOf": [
               {
@@ -1395,6 +2176,8 @@
           "contact_id",
           "steps",
           "verdict",
+          "health",
+          "outcome",
           "steps_detail"
         ],
         "title": "EventDetail"
@@ -1527,6 +2310,15 @@
             ],
             "title": "Window End"
           },
+          "incident_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Incident Ids",
+            "description": "Incidents (any status) whose findings include this row",
+            "default": []
+          },
           "steps": {
             "additionalProperties": {
               "type": "string",
@@ -1557,7 +2349,28 @@
               "in_progress",
               "failed"
             ],
-            "title": "Verdict"
+            "title": "Verdict",
+            "description": "Legacy three-way verdict. The table shows `health` and `outcome` instead."
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "failed"
+            ],
+            "title": "Health",
+            "description": "failed when any of capture, mql_created, routed, notified, sales_activity failed, or an added check failed"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "within_window",
+              "worked",
+              "unworked",
+              "excluded"
+            ],
+            "title": "Outcome",
+            "description": "worked = status moved off MQL within the window; unworked = it did not (or the input never became an MQL); within_window = still open"
           },
           "failed_step": {
             "anyOf": [
@@ -1577,6 +2390,15 @@
               }
             ],
             "title": "Failed Step"
+          },
+          "failed_checks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Failed Checks",
+            "description": "check_ids of added checks that failed on this row",
+            "default": []
           },
           "cause_id": {
             "anyOf": [
@@ -1608,7 +2430,9 @@
           "timestamp",
           "contact_id",
           "steps",
-          "verdict"
+          "verdict",
+          "health",
+          "outcome"
         ],
         "title": "EventSummary"
       },
@@ -1714,6 +2538,37 @@
         ],
         "title": "Heartbeat"
       },
+      "Hypothesis": {
+        "properties": {
+          "statement": {
+            "type": "string",
+            "title": "Statement"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "refuted",
+              "inconclusive"
+            ],
+            "title": "Verdict"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Lookup"
+            },
+            "type": "array",
+            "title": "Evidence",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "statement",
+          "verdict"
+        ],
+        "title": "Hypothesis"
+      },
       "IncidentAction": {
         "properties": {
           "note": {
@@ -1726,6 +2581,18 @@
               }
             ],
             "title": "Note"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor",
+            "description": "Name the person typed on first load (browser storage)"
           }
         },
         "type": "object",
@@ -1761,6 +2628,27 @@
             "type": "string",
             "title": "Title"
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "incident",
+              "prevention_breach"
+            ],
+            "title": "Kind",
+            "default": "incident"
+          },
+          "check_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Id",
+            "description": "prevention_breach only: the check that fired"
+          },
           "severity": {
             "type": "string",
             "enum": [
@@ -1775,7 +2663,9 @@
             "enum": [
               "open",
               "acknowledged",
-              "resolved"
+              "resolved",
+              "monitoring",
+              "archived"
             ],
             "title": "Status"
           },
@@ -1796,6 +2686,17 @@
             ],
             "title": "Acknowledged At"
           },
+          "acknowledged_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledged By"
+          },
           "resolved_at": {
             "anyOf": [
               {
@@ -1807,6 +2708,30 @@
               }
             ],
             "title": "Resolved At"
+          },
+          "resolved_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved By"
+          },
+          "monitoring_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monitoring Until",
+            "description": "Set when a prevention check is live: after resolved_at the status is monitoring until this time, then archived"
           },
           "affected_count": {
             "type": "integer",
@@ -1829,6 +2754,28 @@
                 "type": "null"
               }
             ]
+          },
+          "proposal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Id"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Cut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The pattern the affected items share (same Cut shape as a proposal's scope); filled in seeded mode, where no proposal exists"
           },
           "sample_items": {
             "items": {
@@ -1902,6 +2849,27 @@
             "type": "string",
             "title": "Title"
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "incident",
+              "prevention_breach"
+            ],
+            "title": "Kind",
+            "default": "incident"
+          },
+          "check_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Id",
+            "description": "prevention_breach only: the check that fired"
+          },
           "severity": {
             "type": "string",
             "enum": [
@@ -1916,7 +2884,9 @@
             "enum": [
               "open",
               "acknowledged",
-              "resolved"
+              "resolved",
+              "monitoring",
+              "archived"
             ],
             "title": "Status"
           },
@@ -1937,6 +2907,17 @@
             ],
             "title": "Acknowledged At"
           },
+          "acknowledged_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledged By"
+          },
           "resolved_at": {
             "anyOf": [
               {
@@ -1948,6 +2929,30 @@
               }
             ],
             "title": "Resolved At"
+          },
+          "resolved_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved By"
+          },
+          "monitoring_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monitoring Until",
+            "description": "Set when a prevention check is live: after resolved_at the status is monitoring until this time, then archived"
           },
           "affected_count": {
             "type": "integer",
@@ -2020,6 +3025,29 @@
         ],
         "title": "Lookup",
         "description": "One database lookup the system made to decide a step. Shown in the event detail view."
+      },
+      "MonitoringStatus": {
+        "properties": {
+          "days_total": {
+            "type": "integer",
+            "title": "Days Total"
+          },
+          "days_checked": {
+            "type": "integer",
+            "title": "Days Checked"
+          },
+          "breaches": {
+            "type": "integer",
+            "title": "Breaches"
+          }
+        },
+        "type": "object",
+        "required": [
+          "days_total",
+          "days_checked",
+          "breaches"
+        ],
+        "title": "MonitoringStatus"
       },
       "MqlRow": {
         "properties": {
@@ -2099,6 +3127,320 @@
           "worked"
         ],
         "title": "MqlRow"
+      },
+      "Proposal": {
+        "properties": {
+          "proposal_id": {
+            "type": "string",
+            "title": "Proposal Id",
+            "description": "PRP-001 ..."
+          },
+          "incident_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incident Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "scoped": {
+            "type": "boolean",
+            "title": "Scoped",
+            "description": "False = no pure cut of one or two conditions was found; a person takes over"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Cut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/Cut"
+            },
+            "type": "array",
+            "title": "Alternatives",
+            "description": "Runner-up cuts the search shortlisted",
+            "default": []
+          },
+          "hypotheses": {
+            "items": {
+              "$ref": "#/components/schemas/Hypothesis"
+            },
+            "type": "array",
+            "title": "Hypotheses",
+            "default": []
+          },
+          "check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Check"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "backtest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Backtest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "prevention": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProposalPart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fix": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProposalPart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "proposed",
+              "approved",
+              "rejected"
+            ],
+            "title": "Status"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "reject_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Reason"
+          },
+          "monitoring": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonitoringStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trace_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Url",
+            "description": "LangSmith run URL"
+          }
+        },
+        "type": "object",
+        "required": [
+          "proposal_id",
+          "created_at",
+          "scoped",
+          "status"
+        ],
+        "title": "Proposal"
+      },
+      "ProposalConfirm": {
+        "properties": {
+          "actor": {
+            "type": "string",
+            "title": "Actor"
+          },
+          "part": {
+            "type": "string",
+            "enum": [
+              "prevention",
+              "fix"
+            ],
+            "title": "Part"
+          }
+        },
+        "type": "object",
+        "required": [
+          "actor",
+          "part"
+        ],
+        "title": "ProposalConfirm"
+      },
+      "ProposalDecision": {
+        "properties": {
+          "actor": {
+            "type": "string",
+            "title": "Actor"
+          },
+          "part": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "prevention",
+                  "fix"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part",
+            "description": "Which part is decided; null means both (legacy)"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Required on reject"
+          }
+        },
+        "type": "object",
+        "required": [
+          "actor"
+        ],
+        "title": "ProposalDecision"
+      },
+      "ProposalPart": {
+        "properties": {
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "owner": {
+            "type": "string",
+            "enum": [
+              "internal",
+              "external"
+            ],
+            "title": "Owner"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "proposed",
+              "applied",
+              "awaiting_confirmation",
+              "confirmed",
+              "rejected"
+            ],
+            "title": "Status"
+          },
+          "request_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Text",
+            "description": "external: the message to send to the owning team"
+          },
+          "affected_rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Affected Rows"
+          },
+          "done_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Done By"
+          },
+          "done_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Done At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "description",
+          "owner",
+          "status"
+        ],
+        "title": "ProposalPart",
+        "description": "Prevention or fix. `internal` parts are applied by the system on approve; `external` ones wait for a person."
       },
       "SimState": {
         "properties": {

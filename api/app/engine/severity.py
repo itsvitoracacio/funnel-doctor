@@ -1,43 +1,27 @@
 """Severity, SLA and titles of incidents. Severity and SLA are computed by code, never by the model.
 
-  critical  a stage is fully broken: a form that created no MQL in the trailing 14 days, a channel where every
-            delivery since the first failure failed
-  high      a segment is affected (every specific cause is) or value at stake >= HIGH_VALUE_USD
-  medium    everything else, including a generic incident below that value
+By value and priority only, never by cause (SPEC 3):
+  critical  value at stake of CRITICAL_VALUE_USD or more
+  high      any P1 item (a demo or partner submission, including one that never became an MQL) or value of
+            HIGH_VALUE_USD or more
+  medium    everything else
 Severity only ever escalates while an incident is open; the SLA hours follow it (app/sla.py).
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
-
-from app.pipeline.source import OUTAGE_LOOKBACK, Snapshot
 from app.pipeline.trace import LABELS
 from app.sla import HIGH_VALUE_USD, SLA_TABLE, Sla
 
+CRITICAL_VALUE_USD = 500_000
 ORDER = {"medium": 0, "high": 1, "critical": 2}
 
 
-def fully_broken(snap: Snapshot, cause_id: str, entity_key: str, first_found: datetime) -> bool:
-    if cause_id == "1a":
-        return snap.mqls_on_form_between(entity_key, snap.as_of - OUTAGE_LOOKBACK, snap.as_of) == 0
-    if cause_id == "3a":
-        rows = [
-            n
-            for n in snap.notifications.values()
-            if n.channel == entity_key and n.sent_at >= first_found - timedelta(seconds=1)
-        ]
-        return bool(rows) and all(not n.delivered for n in rows)
-    return False
-
-
-def severity_for(
-    snap: Snapshot, cause_id: str, entity_key: str, value_usd: float, first_found: datetime
-) -> str:
-    if fully_broken(snap, cause_id, entity_key, first_found):
+def severity_for(value_usd: float, has_p1: bool) -> str:
+    if value_usd >= CRITICAL_VALUE_USD:
         return "critical"
-    if not cause_id.startswith("generic") or value_usd >= HIGH_VALUE_USD:
-        return "high"  # every specific cause hits a segment; a generic one is high only by value at stake
+    if has_p1 or value_usd >= HIGH_VALUE_USD:
+        return "high"
     return "medium"
 
 
@@ -59,4 +43,4 @@ def title_for(cause_id: str, entity_key: str, step: str, error: str | None = Non
     return f"{LABELS.get(step, step)} keeps failing: {entity_key.split(':', 1)[-1].replace('_', ' ')}"
 
 
-__all__ = ["HIGH_VALUE_USD", "escalate", "severity_for", "sla_for", "title_for"]
+__all__ = ["CRITICAL_VALUE_USD", "HIGH_VALUE_USD", "escalate", "severity_for", "sla_for", "title_for"]

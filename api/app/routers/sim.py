@@ -16,7 +16,7 @@ def get_sim(conn: Conn) -> SimState:
 
 @router.post("/advance", response_model=AdvanceResult)
 def advance(conn: Conn, req: AdvanceRequest) -> AdvanceResult:
-    state, c = sim.advance(conn, req.to, req.deliver)
+    state, c = sim.advance(conn, req.to, req.deliver, req.auto_approve)
     return AdvanceResult(
         sim=state,
         ticks_run=c.ticks_run,
