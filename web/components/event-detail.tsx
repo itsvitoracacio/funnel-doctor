@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useApi, useClock } from "@/lib/hooks";
-import { isPendingFix, type S } from "@/lib/api";
+import { isPendingFix, STEP_LABEL, stepLabel, type S } from "@/lib/api";
 import { fmtDt } from "@/lib/time";
 import { L, Label, Load, Muted, Verdict } from "@/components/bits";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -44,14 +44,7 @@ export function Dots({ items, onPick }: { items: Dot[]; onPick?: (id: string) =>
   );
 }
 
-/** Step names are activities, not outcomes: a step that failed was never "created" or "routed". */
-const NAME: Record<string, string> = {
-  mql_created: "MQL creation",
-  routed: "Routing",
-  notified: "Notification",
-  sales_activity: "Sales activity",
-  status_updated: "Status update",
-};
+const NAME = STEP_LABEL;
 
 type Node = { d: number; text: React.ReactNode; err?: boolean; bare?: boolean };
 
@@ -168,7 +161,7 @@ function TraceStep({ e, s, n, open, onToggle }: { e: S["EventDetail"]; s: Step; 
   const failed = s.status === "failed";
   return (
     <div id={`step-${s.step}`} className="border-b border-border/60 last:border-0">
-      <button type="button" onClick={onToggle} className="flex w-full items-center gap-2 px-3 py-2.5 text-left hover:bg-foreground/[0.07]">
+      <button type="button" onClick={onToggle} className="flex w-full items-center gap-2 px-3 py-2.5 text-left hover:bg-hover">
         <span className="w-3 shrink-0 text-xs text-muted-foreground">{open ? "▾" : "▸"}</span>
         <span className={cn("text-[13px]", failed ? "font-bold text-accent-red" : "font-semibold")}>
           {n + 1}. {NAME[s.step] ?? s.label}
@@ -179,7 +172,7 @@ function TraceStep({ e, s, n, open, onToggle }: { e: S["EventDetail"]; s: Step; 
       {open && (
         <div className="pb-3">
           {groupsOf(traceOf(e, s)).map((g, gi) => (
-            <div key={gi} className={cn("ml-9 mr-3 px-2 py-2 hover:bg-foreground/[0.07]", gi > 0 && "mt-0.5")}>
+            <div key={gi} className={cn("ml-9 mr-3 px-2 py-2 hover:bg-hover", gi > 0 && "mt-0.5")}>
               {g.map((x, i) => (
                 <div
                   key={i}
@@ -235,7 +228,7 @@ export function Copy({ value, children }: { value: string; children?: React.Reac
               setDone(true);
               setTimeout(() => setDone(false), 1500);
             }}
-            className="-mx-1 px-1 text-left hover:bg-muted"
+            className="-mx-1 px-1 text-left hover:bg-hover"
           >
             {children ?? value}
           </button>
@@ -337,7 +330,7 @@ export function EventBody({ e }: { e: S["EventDetail"] }) {
         </div>
       </div>
       <Label>progress</Label>
-      <Dots items={steps.map((x) => ({ id: x.step, label: x.step.replace("_", " "), status: x.status }))} onPick={(id) => steps.find((x) => x.step === id && happened(x)) && pick(id)} />
+      <Dots items={steps.map((x) => ({ id: x.step, label: stepLabel(x.step), status: x.status }))} onPick={(id) => steps.find((x) => x.step === id && happened(x)) && pick(id)} />
       <div className="mt-7 border border-border">
         <div className="px-3.5 pb-1 pt-3.5">
           <SectionTitle>trace</SectionTitle>
@@ -366,7 +359,7 @@ function ChecksBox({ checks }: { checks: S["CheckResult"][] }) {
         </span>
       </div>
       {sorted.map((c) => (
-        <div key={c.check_id} className="px-3.5 py-2.5 text-xs hover:bg-foreground/[0.07]">
+        <div key={c.check_id} className="px-3.5 py-2.5 text-xs hover:bg-hover">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 leading-none">
             <span className="font-semibold">{c.name}</span>
             <span className="text-muted-foreground">{c.check_id}</span>

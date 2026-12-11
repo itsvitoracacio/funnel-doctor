@@ -15,6 +15,17 @@ export const STEPS: { id: Step; short: string }[] = [
   { id: "status_updated", short: "sts" },
 ];
 
+/** Step names are nouns everywhere in the UI, never past-tense outcomes. */
+export const STEP_LABEL: Record<string, string> = {
+  capture: "Capture",
+  mql_created: "MQL creation",
+  routed: "Routing",
+  notified: "Notification",
+  sales_activity: "Sales activity",
+  status_updated: "Status update",
+};
+export const stepLabel = (s?: string | null) => (s ? (STEP_LABEL[s] ?? s) : "");
+
 export async function api<T>(
   path: string,
   params?: Record<string, string | number | undefined | null>,
