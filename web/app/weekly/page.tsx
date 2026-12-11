@@ -60,7 +60,7 @@ export default function Weekly() {
                     <TooltipContent className="max-w-sm text-left">{MEANING[k]}</TooltipContent>
                   </Tooltip>
                 ))}
-                <span className="inline-flex items-center gap-1.5 text-muted-foreground" {...enter("limits")}>
+                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
                   <Glyph kind="limit" />
                   limits of normal variation
                 </span>
@@ -77,11 +77,11 @@ export default function Weekly() {
                 </span>
               </div>
               <H2>created per week</H2>
-              <XmrChart points={pts("created")} label="created per week, reported vs corrected" hot={hot} onHot={setHot} />
+              <XmrChart points={pts("created")} label="created per week, reported vs corrected" hot={hot} />
               <H2>worked per week</H2>
-              <XmrChart points={pts("worked")} label="worked per week, reported vs corrected" hot={hot} onHot={setHot} />
+              <XmrChart points={pts("worked")} label="worked per week, reported vs corrected" hot={hot} />
               <H2>worked %</H2>
-              <XmrChart points={pts("pct")} unit="%" label="worked percent per week, reported vs corrected" hot={hot} onHot={setHot} />
+              <XmrChart points={pts("pct")} unit="%" label="worked percent per week, reported vs corrected" hot={hot} />
             </>
           );
         }}
