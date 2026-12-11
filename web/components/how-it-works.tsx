@@ -63,7 +63,7 @@ export function HowItWorks() {
         <li><B>The watchlist.</B> A segment rated 0.5 or more is registered with its date and evidence. It does not alert. Every day plain code re-checks it with no model call. It is dismissed at once, with the reason and the input that disproved it, when any input after its start date was worked. It is promoted to an incident at 15 or more unworked inputs, none claimed by an open incident, still entirely unworked. One unworked P1 input is enough for its segment.</li>
         <li><B>After promotion.</B> The incident is diagnosed (M1) and a prevention is proposed from the check catalog, with a backtest. A person approves it, the fix is confirmed, and for 30 days the first new occurrence opens a breach incident and alerts.</li>
         <li><B>Step failures</B> (steps 1 to 4) keep the seeded rules and the catalog. A failure with no known cause runs the same method on the failing inputs.</li>
-        <li><B>Opportunities.</B> Inputs with sales activity in the window and no status change are counted per week, with the suggestion to update the status automatically. No alert.</li>
+        <li><B>Not logged.</B> Inputs with sales activity in the window and no status change are counted per week, with the suggestion to update the status automatically. No alert.</li>
       </Ul>
       <P>Test result (24 weekly replays on the synthetic data, about 4 cents each): the newsletter pattern (starts 30/06) and the tier D pattern (starts 01/07) were both found with the right date, the newsletter between 13/07 and 27/07 and tier D between 27/07 and 05/10 depending on the run. Customers never worked was found by 25/05. Runs vary by weeks, so judge on several.</P>
 
@@ -99,7 +99,7 @@ export function HowItWorks() {
       <P>One row per input (1,187 in the replay). On the full data it gives 347 worked, 808 unworked and 32 excluded, the same counts as the app.</P>
       <Ul>
         <li>A submission meets an MQL of the same contact on contact_id. When a contact has several, each submission keeps one MQL: the one it triggered, else the contact&apos;s closest. A column, matched_by, says which rule paired them.</li>
-        <li>Activity counts only inside the MQL&apos;s own window. Opportunities count only if created after the MQL. Territory changes are folded to one row per account.</li>
+        <li>Activity counts only inside the MQL&apos;s own window. Deals count only if created after the MQL. Territory changes are folded to one row per account.</li>
         <li>window_end and outcome use the app&apos;s rules (P1 24 hours, P2 5 weekdays, a status update means worked). Everything is cut off at as_of, so the table can be replayed at any date.</li>
       </Ul>
     </div>
