@@ -103,11 +103,12 @@ export function OpportunitiesTab() {
   const q = useOpportunities(asOf);
   return (
     <div className="pt-4">
-      <Load q={q} empty="no opportunities at this time" isEmpty={(d) => d.weeks.length === 0}>
+      <Load q={q} empty="nothing unlogged at this time" isEmpty={(d) => d.weeks.length === 0}>
         {(d) => (
           <div className="overflow-x-clip">
+            <h2 className="text-base font-medium">Not logged</h2>
             <div className="mb-2 text-xs text-muted-foreground">
-              {d.total} inputs had sales activity inside the window and no status change. Updating their status automatically would close them.
+              Worked, but the status was never updated. {d.total} inputs had sales activity inside the window and no status change. Updating their status automatically would close them.
             </div>
             <table className="w-full min-w-[640px] text-left">
               <thead className="text-xs uppercase tracking-wide text-muted-foreground">

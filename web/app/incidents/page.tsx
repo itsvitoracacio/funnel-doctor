@@ -57,7 +57,7 @@ export default function Incidents() {
         <TabsList>
           <TabsTrigger value="incidents">Incidents</TabsTrigger>
           <TabsTrigger value="watchlist">Watchlist</TabsTrigger>
-          <TabsTrigger value="opportunities">Opportunities</TabsTrigger>
+          <TabsTrigger value="opportunities">Not logged</TabsTrigger>
         </TabsList>
         <TabsContent value="incidents" className="pt-4">
       <Load q={q} empty="no incidents at this time" isEmpty={(d) => d.length === 0}>

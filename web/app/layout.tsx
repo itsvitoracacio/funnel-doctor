@@ -9,7 +9,7 @@ const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "Funnel Doctor",
-  description: "MQL pipeline monitor",
+  description: "MQL monitor",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
