@@ -4,14 +4,8 @@ import { useState } from "react";
 import { useApi, useClock } from "@/lib/hooks";
 import type { S } from "@/lib/api";
 import { H2, Load, Title } from "@/components/bits";
-import { XmrChart, type Hot } from "@/components/xmr-chart";
+import { MEANING, XmrChart, type Hot } from "@/components/xmr-chart";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-
-const MEANING = {
-  reported: "The numbers the team's own weekly report gave for that week. A week only gets a reported number once it has ended.",
-  corrected:
-    "The same week, recounted from the source rows. It adds people who filled in the form but never became an MQL, and MQLs a seller worked on without ever moving the status.",
-};
 
 /** Small drawings of the chart's marks, so the legend looks like the chart. */
 function Glyph({ kind, color }: { kind: "dot" | "hollow" | "out" | "run" | "limit"; color?: string }) {
