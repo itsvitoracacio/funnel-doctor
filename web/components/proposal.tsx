@@ -7,10 +7,9 @@ import { getActor } from "@/lib/actor";
 import { fmtDt } from "@/lib/time";
 import { Box, L, Verdict } from "@/components/bits";
 import { Field } from "@/components/event-detail";
+import { condText, pct, rowsText, templateName, TEMPLATE, whyLower } from "@/lib/plain";
 import { Button } from "@/components/ui/button";
 
-const cond = (c: S["CutCondition"]) => `${c.dimension} = ${c.value}`;
-const pct = (n: number) => `${Math.round(n * 1000) / 10}%`;
 const lookup = (l: S["Lookup"]) => (
   <>
     {l.name} <code className="bg-muted px-1">{l.source_table}</code>
@@ -101,20 +100,7 @@ function PartActions({ p, part }: { p: S["Proposal"]; part: "prevention" | "fix"
   );
 }
 
-function PartView({ part }: { part: S["ProposalPart"] }) {
-  return (
-    <div className="px-3.5 pb-2 text-xs">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 leading-none">
-        <span className="text-muted-foreground">{part.owner}</span>
-        <Verdict v={part.status} />
-        {part.affected_rows != null && <span className="ml-auto text-muted-foreground">{part.affected_rows} rows</span>}
-      </div>
-      <div className="mt-2 leading-snug">{part.description}</div>
-      {part.request_text && <pre className="mt-2 whitespace-pre-wrap border border-border bg-muted px-2 py-1.5 font-mono leading-snug">{part.request_text}</pre>}
-      {part.done_at && <div className="mt-1.5 text-muted-foreground">{[part.done_by, fmtDt(part.done_at)].filter(Boolean).join(" · ")}</div>}
-    </div>
-  );
-}
+const leadText = (h: number) => (h >= 48 ? `${Math.round((h / 24) * 10) / 10} days` : `${Math.round(h)} hours`);
 
 /** The four steps of the loop for one incident: Scope, Diagnosis, Prevention, Fix. */
 export function LoopTab({ i }: { i: S["IncidentDetail"] }) {
@@ -125,10 +111,7 @@ export function LoopTab({ i }: { i: S["IncidentDetail"] }) {
   const row = "px-3.5 py-2 text-xs hover:bg-hover";
   return (
     <>
-      <Box
-        title="scope"
-        right={p ? <Verdict v={p.status} /> : undefined}
-      >
+      <Box title="scope">
         {!i.proposal_id ? (
           <div className="text-xs text-muted-foreground">– no proposal for this incident</div>
         ) : !p ? (
@@ -139,23 +122,35 @@ export function LoopTab({ i }: { i: S["IncidentDetail"] }) {
             No pure cut of one or two conditions explains these inputs, so no check is proposed and a person takes over. A finding, not an error.
           </div>
         ) : (
-          <div className="space-y-3">
-            <div className="flex flex-wrap gap-1.5">
-              {p.scope.conditions.map((c, n) => (
-                <code key={n} className="border border-border bg-muted px-1.5 py-1 text-xs leading-none">
-                  {cond(c)}
-                </code>
-              ))}
-            </div>
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+          <div className="space-y-4">
+            <div className="text-sm font-semibold leading-snug">{condText(p.scope.conditions)}</div>
+            <dl className="space-y-3">
               <Field k="support">
-                {p.scope.support} of {p.scope.total}
+                {p.scope.support} of the {p.scope.total} inputs that match went unworked
+                {p.scope.starts_at ? `, counting from ${fmtDt(p.scope.starts_at)}` : ""}.
               </Field>
-              <Field k="purity">{pct(p.scope.purity)}</Field>
-              <Field k="chance matches">{p.scope.chance_matches}</Field>
-              <Field k="starts">{p.scope.starts_at ? fmtDt(p.scope.starts_at) : "–"}</Field>
+              <Field k="purity">{pct(p.scope.purity)} of the inputs that match went unworked.</Field>
+              <Field k="chance matches">
+                {p.scope.chance_matches === 0
+                  ? "Shuffling which inputs went unworked at random found no cut this clean, so this is unlikely to be luck."
+                  : `Shuffling which inputs went unworked at random still found ${p.scope.chance_matches} cuts this clean, so some of this could be luck.`}
+              </Field>
             </dl>
-            {(p.alternatives ?? []).length > 0 && <div className="text-xs text-muted-foreground">runner-up cuts: {p.alternatives.map((c) => c.conditions.map(cond).join(" + ")).join(" · ")}</div>}
+            {(p.alternatives ?? []).length > 0 && (
+              <div>
+                <div className="mb-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">runner-up conditions</div>
+                <ul className="space-y-2 text-xs">
+                  {p.alternatives.map((c, n) => (
+                    <li key={n} className="leading-snug">
+                      <div>{condText(c.conditions)}</div>
+                      <div className="text-muted-foreground">
+                        {c.support} of {c.total} unworked · {whyLower(c, p.scope!)}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         )}
         {p && p.status !== "proposed" && (
@@ -206,39 +201,59 @@ export function LoopTab({ i }: { i: S["IncidentDetail"] }) {
         ))}
       </Box>
 
-      {p && (
+      {p && (p.check || p.prevention?.description) && (
         <Box title="prevention" flush>
-          {p.check && (
-            <div className={row}>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 leading-none">
-                <span className="font-semibold">{p.check.name}</span>
-                <span className="text-muted-foreground">{p.check.check_id}</span>
-                <span className="ml-auto text-muted-foreground">flags {p.check.fired_count} now</span>
+          <div className={`${row} space-y-2`}>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="text-sm font-semibold leading-snug">{templateName(p.check?.template, p.check?.name)}</span>
+              {p.prevention && (
+                <span className="border border-border px-1.5 py-1 leading-none">
+                  {p.prevention.owner}, {p.prevention.status.replace(/_/g, " ")}
+                </span>
+              )}
+              {p.prevention?.affected_rows != null && <span className="text-muted-foreground">applies to {rowsText(p.prevention.affected_rows)}</span>}
+            </div>
+            {p.check && <div className="text-muted-foreground">Flags: {TEMPLATE[p.check.template]?.flags ?? p.check.name}</div>}
+            {p.backtest && (
+              <div>
+                Would have flagged {rowsText(p.backtest.caught + p.backtest.false_positives)}.
               </div>
-              <div className="mt-1.5 text-muted-foreground">
-                template <code>{p.check.template}</code> · <code>{JSON.stringify(p.check.params)}</code>
+            )}
+          </div>
+          {p.backtest && p.scope && (
+            <div className="space-y-1 px-3.5 py-2 text-xs">
+              <div className="text-[10px] uppercase tracking-wide text-muted-foreground">backtest, as of {fmtDt(p.backtest.as_of)}</div>
+              <div className="leading-snug">
+                Caught {p.backtest.caught} of {p.scope.support} known bad rows; {p.backtest.false_positives} false {p.backtest.false_positives === 1 ? "alarm" : "alarms"}
+                {p.backtest.earliest_catch_lead_hours != null && `; flags on average ${leadText(p.backtest.earliest_catch_lead_hours)} before the response window closed`}.
               </div>
             </div>
           )}
-          {p.backtest && (
-            <div className="px-3.5 py-2">
-              <div className="mb-2 text-[10px] uppercase tracking-wide text-muted-foreground">backtest as of {fmtDt(p.backtest.as_of)}</div>
-              <dl className="grid grid-cols-3 gap-x-6">
-                <Field k="would have caught">{p.backtest.caught}</Field>
-                <Field k="false positives">{p.backtest.false_positives}</Field>
-                <Field k="average lead">{p.backtest.earliest_catch_lead_hours != null ? `${Math.round(p.backtest.earliest_catch_lead_hours)}h` : "–"}</Field>
-              </dl>
-            </div>
-          )}
-          {p.prevention ? <PartView part={p.prevention} /> : !p.check && <div className="px-3.5 py-2 text-xs text-muted-foreground">– none proposed</div>}
+          {p.prevention && <div className="px-3.5 py-2 text-xs leading-snug text-muted-foreground">{p.prevention.description}</div>}
+          {p.prevention?.done_at && <div className="px-3.5 pb-2 text-xs text-muted-foreground">{[p.prevention.done_by, fmtDt(p.prevention.done_at)].filter(Boolean).join(" · ")}</div>}
           {p.prevention && <PartActions p={p} part="prevention" />}
         </Box>
       )}
 
-      {p && (
+      {p && p.fix && p.fix.description && (
         <Box title="fix" flush>
-          {p.fix ? <PartView part={p.fix} /> : <div className="px-3.5 py-2 text-xs text-muted-foreground">– none proposed</div>}
-          {p.fix && ["awaiting_confirmation", "confirmed"].includes(p.fix.status) && (
+          <div className={`${row} space-y-2`}>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="border border-border px-1.5 py-1 leading-none">
+                {p.fix.owner}, {p.fix.status.replace(/_/g, " ")}
+              </span>
+              <span className="text-muted-foreground">affects {rowsText(p.fix.affected_rows ?? i.affected_count)}</span>
+            </div>
+            <div className="leading-snug">{p.fix.description}</div>
+            {p.fix.request_text && (
+              <div>
+                <div className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">request text</div>
+                <pre className="whitespace-pre-wrap border border-border bg-muted px-2 py-1.5 font-mono leading-snug">{p.fix.request_text}</pre>
+              </div>
+            )}
+            {p.fix.done_at && <div className="text-muted-foreground">{[p.fix.done_by, fmtDt(p.fix.done_at)].filter(Boolean).join(" · ")}</div>}
+          </div>
+          {["awaiting_confirmation", "confirmed"].includes(p.fix.status) && (
             <div className="px-3.5 pb-2">
               <div className="mb-1 flex items-baseline justify-between text-[10px] uppercase tracking-wide text-muted-foreground">
                 <span>affected rows</span>
@@ -248,17 +263,15 @@ export function LoopTab({ i }: { i: S["IncidentDetail"] }) {
               </div>
               <ul className="text-xs">
                 {(i.sample_items ?? []).map((e) => (
-                  <li key={e.item_id}>
-                    <L href={`/?event=${encodeURIComponent(e.item_id)}`} className="flex items-baseline gap-3 py-1.5 no-underline hover:bg-hover hover:no-underline">
-                      <span className="w-16 shrink-0 font-semibold">{e.item_id}</span>
-                      <span className="shrink-0 text-muted-foreground">{fmtDt(e.timestamp)}</span>
-                    </L>
+                  <li key={e.item_id} className="flex items-baseline gap-3 py-1.5">
+                    <span className="w-16 shrink-0 font-semibold">{e.item_id}</span>
+                    <span className="shrink-0 text-muted-foreground">{fmtDt(e.timestamp)}</span>
                   </li>
                 ))}
               </ul>
             </div>
           )}
-          {p.fix && <PartActions p={p} part="fix" />}
+          <PartActions p={p} part="fix" />
           {p.monitoring && (
             <div className="border-t border-border px-3.5 py-3 text-xs">
               <div className="mb-2 flex items-baseline justify-between">

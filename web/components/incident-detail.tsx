@@ -48,7 +48,7 @@ export function IncidentActions({ i }: { i: S["IncidentDetail"] }) {
   };
   const canAck = i.status === "open";
   const canResolve = i.status === "acknowledged";
-  const btn = "rounded-none font-mono";
+  const btn = "h-7 rounded-none px-2.5 font-mono text-xs";
   return (
     <div className="flex items-center gap-2">
       {err && (
@@ -66,57 +66,49 @@ export function IncidentActions({ i }: { i: S["IncidentDetail"] }) {
   );
 }
 
-/** Header: id and state on the left, the two actions on the right; the name and severity; then the numbers and the five dates. */
+/** Header: name, severity and status; the ids and numbers beside the two actions; then the due dates, each with who did it underneath. */
 export function IncidentHeader({ i }: { i: S["IncidentDetail"] }) {
   const clock = useClock();
   const now = clock.asOf ?? clock.sim?.frontier ?? new Date().toISOString();
   const ackDone = i.acknowledged_at ?? (i.resolved_at ? i.resolved_at : null);
   return (
-    <div className="space-y-7">
-      <div>
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 leading-none">
-            <span className="text-base font-semibold leading-none">{i.incident_id}</span>
-            <span className="text-xs leading-none">
-              <Verdict v={i.status} />
-            </span>
-            {i.kind === "prevention_breach" && <span className="border border-accent-red bg-accent-red/10 px-1.5 py-1 text-xs leading-none text-accent-red">prevention breach</span>}
-          </div>
-          <IncidentActions i={i} />
-        </div>
-        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 leading-none">
-          <span className="text-sm font-semibold leading-snug">{i.title}</span>
-          <span className="border border-border px-1.5 py-1 text-xs leading-none">{i.severity}</span>
-        </div>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 leading-none">
+        <span className="text-base font-semibold leading-snug">{i.title}</span>
+        <span className="border border-border px-1.5 py-1 text-xs leading-none">{i.severity}</span>
+        <span className="border border-border px-1.5 py-1 text-xs leading-none">
+          <Verdict v={i.status} />
+        </span>
+        {i.kind === "prevention_breach" && <span className="border border-accent-red bg-accent-red/10 px-1.5 py-1 text-xs leading-none text-accent-red">prevention breach</span>}
       </div>
-      <div className="space-y-5">
-        <div className="flex flex-wrap items-end gap-x-10 gap-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+        <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
+          <When k="incident" v={i.incident_id} />
           <When k="items" v={String(i.affected_count)} />
           <When k="at stake" v={usd(i.value_at_stake_usd)} />
-          {i.monitoring_until && <When k="monitoring until" v={fmtDt(i.monitoring_until)} />}
         </div>
-        <div className="flex flex-wrap items-end gap-x-8 gap-y-5">
-          <When k="opened" v={fmtDt(i.opened_at)} sub="system" />
-          <When k="acknowledged" v={i.acknowledged_at ? fmtDt(i.acknowledged_at) : "–"} sub={i.acknowledged_at ? (i.acknowledged_by ?? "unknown") : "–"} />
-          <When k="resolved" v={i.resolved_at ? fmtDt(i.resolved_at) : "–"} sub={i.resolved_at ? (i.resolved_by ?? "unknown") : "–"} />
-          <When k="acknowledge by" v={fmtDt(i.sla.ack_due_at)} sub={dueNote(i.sla.ack_due_at, ackDone, now)} />
-          <When k="resolve by" v={fmtDt(i.sla.resolve_due_at)} sub={dueNote(i.sla.resolve_due_at, i.resolved_at, now)} />
-        </div>
+        <IncidentActions i={i} />
       </div>
+      <div className="grid grid-cols-3 gap-x-6 gap-y-5">
+        <When k="opened" v={fmtDt(i.opened_at)} />
+        <When k="acknowledge by" v={fmtDt(i.sla.ack_due_at)} sub={dueNote(i.sla.ack_due_at, ackDone, now)} />
+        <When k="resolve by" v={fmtDt(i.sla.resolve_due_at)} sub={dueNote(i.sla.resolve_due_at, i.resolved_at, now)} />
+        <div />
+        <When k="acknowledged" v={i.acknowledged_at ? fmtDt(i.acknowledged_at) : "–"} sub={i.acknowledged_at ? (i.acknowledged_by ?? "unknown") : undefined} />
+        <When k="resolved" v={i.resolved_at ? fmtDt(i.resolved_at) : "–"} sub={i.resolved_at ? (i.resolved_by ?? "unknown") : undefined} />
+      </div>
+      {i.monitoring_until && <When k="monitoring until" v={fmtDt(i.monitoring_until)} />}
     </div>
   );
 }
 
 export function IncidentBody({ i }: { i: S["IncidentDetail"] }) {
-  const clock = useClock();
   const rows = collapseTimeline(i.timeline ?? []);
   const row = "px-3.5 py-2 hover:bg-hover";
   const sample = i.sample_items ?? [];
   const deliveries = i.deliveries ?? [];
   return (
     <>
-      {clock.explicit && <div className="mt-3 text-xs text-muted-foreground">actions apply at the simulation frontier, not at the as-of date</div>}
-
       <Tabs defaultValue="loop" className="mt-7">
         <TabsList>
           <TabsTrigger value="loop">Proposal</TabsTrigger>
@@ -149,13 +141,13 @@ export function IncidentBody({ i }: { i: S["IncidentDetail"] }) {
               <ul className="text-xs">
                 {sample.map((e) => (
                   <li key={e.item_id}>
-                    <L href={`/?event=${encodeURIComponent(e.item_id)}`} className={`flex items-baseline gap-3 no-underline hover:no-underline ${row}`}>
+                    <div className={`flex items-baseline gap-3 ${row}`}>
                       <span className="w-16 shrink-0 font-semibold">{e.item_id}</span>
                       <span className="shrink-0 text-muted-foreground">{fmtDt(e.timestamp)}</span>
                       <span className="min-w-0 truncate text-muted-foreground">
                         {e.account_name ?? "no account"} · {e.contact_email ?? e.contact_id}
                       </span>
-                    </L>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -170,14 +162,24 @@ export function IncidentBody({ i }: { i: S["IncidentDetail"] }) {
             ) : (
               <ul className="text-xs">
                 {rows.map((t, n) => (
-                  <li key={n} className={`flex flex-wrap items-baseline gap-x-3 ${row}`}>
-                    <span className="w-32 shrink-0 text-muted-foreground">{fmtDt(t.at)}</span>
-                    <span>
-                      {t.kind}
-                      {t.count > 1 && ` ×${t.count}`}
-                    </span>
-                    <Muted>{t.count === 1 && t.detail && Object.keys(t.detail).length ? JSON.stringify(t.detail) : ""}</Muted>
-                    {t.count > 1 && t.last !== t.at && <Muted>until {fmtDt(t.last)}</Muted>}
+                  <li key={n} className={row}>
+                    <div className="flex flex-wrap items-baseline gap-x-3">
+                      <span className="w-32 shrink-0 text-muted-foreground">{fmtDt(t.at)}</span>
+                      <span className="font-semibold">
+                        {t.kind}
+                        {t.count > 1 && ` ×${t.count}`}
+                      </span>
+                      {t.count > 1 && t.last !== t.at && <Muted>until {fmtDt(t.last)}</Muted>}
+                    </div>
+                    {t.count === 1 && t.detail && Object.keys(t.detail).length > 0 && (
+                      <div className="mt-1.5 space-y-0.5 pl-[8.75rem] font-mono text-muted-foreground">
+                        {Object.entries(t.detail).map(([k, v]) => (
+                          <div key={k} className="break-words">
+                            {k}: {typeof v === "string" ? v : JSON.stringify(v)}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -190,23 +192,32 @@ export function IncidentBody({ i }: { i: S["IncidentDetail"] }) {
             {deliveries.length === 0 ? (
               <div className="px-3.5 py-2 text-xs text-muted-foreground">– no alerts sent</div>
             ) : (
-              <ul className="text-xs">
-                {deliveries.map((d) => (
-                  <li key={d.delivery_id} className={row}>
-                    <div className="flex flex-wrap items-baseline gap-x-3">
-                      <span className="text-muted-foreground">{fmtDt(d.virtual_at ?? d.sent_at_real)}</span>
-                      <span>{d.kind}</span>
-                      <span>
-                        {d.channel} · {d.target}
-                      </span>
-                      <span className="ml-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                  <tr>
+                    <th className="px-3.5 pb-2 pt-1 font-normal">time</th>
+                    <th className="px-3.5 pb-2 pt-1 font-normal">alert type</th>
+                    <th className="px-3.5 pb-2 pt-1 font-normal">destination</th>
+                    <th className="px-3.5 pb-2 pt-1 font-normal">status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {deliveries.map((d) => (
+                    <tr key={d.delivery_id} className="align-top hover:bg-hover">
+                      <td className="whitespace-nowrap px-3.5 py-2.5 text-muted-foreground">{fmtDt(d.virtual_at ?? d.sent_at_real)}</td>
+                      <td className="px-3.5 py-2.5">{d.kind}</td>
+                      <td className="px-3.5 py-2.5">
+                        <div>{d.target && d.target !== "(unset)" ? d.target : <span className="text-muted-foreground">not configured</span>}</div>
+                        <div className="text-muted-foreground">{d.channel}</div>
+                      </td>
+                      <td className="px-3.5 py-2.5">
                         <Verdict v={d.status} />
-                      </span>
-                    </div>
-                    {d.error && <div className="mt-1.5 border border-accent-red/30 bg-accent-red/10 px-2 py-1 text-accent-red">{d.error}</div>}
-                  </li>
-                ))}
-              </ul>
+                        {d.error && <div className="mt-1.5 text-accent-red">{d.error}</div>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </Box>
         </TabsContent>

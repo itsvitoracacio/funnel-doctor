@@ -190,11 +190,11 @@ export function Label({ children, right }: { children: ReactNode; right?: ReactN
 export function Box({ title, right, flush, children }: { title: string; right?: ReactNode; flush?: boolean; children: ReactNode }) {
   return (
     <section className="mt-7 border border-border">
-      <div className={cn("flex items-baseline justify-between px-3.5 pt-3.5", flush ? "pb-1" : "pb-3")}>
+      <div className={cn("flex items-baseline justify-between px-3.5 pt-3.5", "pb-3")}>
         <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">{title}</h3>
         {right && <span className="text-xs text-muted-foreground">{right}</span>}
       </div>
-      <div className={flush ? "pb-1.5" : "px-3.5 pb-3.5"}>{children}</div>
+      <div className={flush ? "pb-2" : "px-3.5 pb-3.5"}>{children}</div>
     </section>
   );
 }
