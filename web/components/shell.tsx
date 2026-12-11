@@ -99,7 +99,7 @@ function ShellInner({ children }: { children: ReactNode }) {
   );
 }
 
-const Logo = ({ className }: { className?: string }) => <Image src="/funnel-doctor-icon.png" alt="" width={16} height={16} className={cn("size-4", className)} />;
+const Logo = ({ className }: { className?: string }) => <Image src="/funnel-doctor-icon.png" alt="" width={42} height={52} className={cn("size-4 object-contain", className)} />;
 
 /** Name and collapse button on one row; collapsed, only the logo icon (it expands the sidebar). */
 function Brand() {
