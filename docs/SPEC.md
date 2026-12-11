@@ -53,7 +53,7 @@ A rule is a pure function `evaluate(conn, as_of) -> list[Finding]` (`app/engine/
 | R-1a | `1a` | mql_created | a submission with no MQL on a form that created no MQL in the trailing 14 days and has 3+ unmatched submissions (a form outage). `found_at` = submission time + 15 min | `form_id` |
 | R-2b | `2b` | routed | an MQL assigned to the `old_ad` of a territory change whose `effective_date` is on or before the MQL date (the EDA definition). Evidence includes `team.active/end_date` of that AD. `found_at` = `assigned_at` | the old AD's `user_id` |
 | R-3a | `3a` | notified | a `notifications_log` row with `delivered = false`. `found_at` = `sent_at` | `channel` |
-| generic | `generic:<step>` | any | any item whose step failed and that no specific rule claimed (partial form failures such as the free-mail newsletter submissions, customer accounts, no activity, status not updated, import with no alert, SYS-QUEUE routing) | `<step>:<form_id or reason>` |
+| generic | `generic:<step>` | any | any item whose step failed and that no specific rule claimed (partial form failures such as the free-mail newsletter submissions, customer accounts, no activity, status not updated, import with no alert, SYS-QUEUE routing) | `routed:<reason>` for routing, the step alone for the other steps |
 
 Work logged inside the response window with the status never updated is a pending fix (cause 5), not an alert: the weekly `corrected` series counts it as worked, and no incident opens for it. An item with no activity and no status change still alerts.
 

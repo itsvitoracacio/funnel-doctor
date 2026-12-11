@@ -4,7 +4,7 @@ Served from the real tables when a database is configured; without DATABASE_URL 
 Acknowledge and resolve stamp the simulation frontier (virtual time) and write to the timeline; they send no alert.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import psycopg
 from fastapi import APIRouter, HTTPException
@@ -12,6 +12,7 @@ from psycopg.types.json import Jsonb
 
 from app import mock
 from app.engine import read
+from app.learning.store import MONITORING_DAYS
 from app.routers.events import CONN
 from app.schemas import IncidentAction, IncidentDetail, IncidentStatus, IncidentSummary
 
@@ -68,14 +69,15 @@ def _act(
             (incident_id, at, Jsonb(detail)),
         )
     if kind == "resolve" and row["resolved_at"] is None:
+        until = at + timedelta(days=MONITORING_DAYS)  # a person's resolve starts the monitoring days
         conn.execute(
-            "UPDATE incidents SET resolved_at = %s, resolution_kind = 'manual', resolved_by = %s "
-            "WHERE incident_id = %s",
-            (at, who, incident_id),
+            "UPDATE incidents SET resolved_at = %s, resolution_kind = 'manual', resolved_by = %s, "
+            "monitoring_until = %s WHERE incident_id = %s",
+            (at, who, until, incident_id),
         )
         conn.execute(
             "INSERT INTO incident_events (incident_id, at, kind, detail) VALUES (%s, %s, 'resolved', %s)",
-            (incident_id, at, Jsonb({"kind": "manual", **detail})),
+            (incident_id, at, Jsonb({"kind": "manual", "monitoring_until": until.isoformat(), **detail})),
         )
     return read.incident_detail(conn, incident_id, at)
 

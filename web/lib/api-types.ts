@@ -228,6 +228,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/opportunities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Opportunities */
+        get: operations["get_opportunities_api_opportunities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/alerts": {
         parameters: {
             query?: never;
@@ -1124,6 +1141,33 @@ export interface components {
             /** Changed By */
             changed_by?: string | null;
         };
+        /** Opportunities */
+        Opportunities: {
+            /** Weeks */
+            weeks: components["schemas"]["OpportunityWeek"][];
+            /** Total */
+            total: number;
+        };
+        /** OpportunityWeek */
+        OpportunityWeek: {
+            /**
+             * Week Start
+             * Format: date-time
+             * @description Monday 00:00 UTC of the week of the MQL
+             */
+            week_start: string;
+            /**
+             * Count
+             * @description Inputs with sales activity in the window and no status change
+             */
+            count: number;
+            /**
+             * Sample Items
+             * @description Up to 5, earliest first
+             * @default []
+             */
+            sample_items: components["schemas"]["EventSummary"][];
+        };
         /** Proposal */
         Proposal: {
             /**
@@ -1797,6 +1841,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IncidentDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_opportunities_api_opportunities_get: {
+        parameters: {
+            query?: {
+                as_of?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Opportunities"];
                 };
             };
             /** @description Validation Error */

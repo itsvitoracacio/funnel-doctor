@@ -2,7 +2,7 @@
 
 One tick, as of `as_of`:
   1. evaluate every rule; group the findings into incidents by (cause_id, entity_key)
-  2. open new incidents, attach new findings to open ones, escalate severity, auto-resolve quiet ones
+  2. open new incidents, attach new findings to open ones, escalate severity (a person resolves; nothing auto-resolves)
   3. record `sla_breach` events for SLAs that ran out since the last tick
   4. for each opened, breached or resolved incident: diagnose (agent), then dispatch the alert (delivery)
 
@@ -37,7 +37,7 @@ log = logging.getLogger(__name__)
 
 GENERIC_MIN_FINDINGS = 15
 GENERIC_WINDOW = timedelta(days=28)
-QUIET_TO_RESOLVE = timedelta(days=7)
+MONITORING = timedelta(days=30)  # after a person resolves, the first new finding of the group is a breach
 CHANGELOG_BEFORE = timedelta(days=14)
 SAMPLE_ITEMS = 5
 _LOCK = 7_420_001  # advisory lock: one tick at a time
@@ -46,7 +46,7 @@ _LOCK = 7_420_001  # advisory lock: one tick at a time
 @dataclass
 class TickResult:
     incidents_opened: int = 0
-    incidents_resolved: int = 0
+    incidents_resolved: int = 0  # always 0: only a person resolves (kept for the SimAdvance contract)
     alerts_sent: int = 0
 
 
@@ -211,32 +211,6 @@ def _bundle(
     )
 
 
-def _recovered(snap: Snapshot, cause_id: str, entities: list[str], since: datetime) -> bool:
-    """The rule's condition no longer holds for new events: something after `since` passed where findings used to
-    fail. A group has recovered when every member has."""
-    if cause_id == "1a":
-        return all(any(t > since for t in snap.mql_ts_by_form.get(e, [])) for e in entities)
-    if cause_id == "3a":
-        return all(
-            any(n.channel == e and n.delivered and n.sent_at > since for n in snap.notifications.values())
-            for e in entities
-        )
-    if cause_id == "2b":
-        for e in entities:
-            moved = {a for a, cs in snap.changes.items() if any(c.old_ad == e for c in cs)}
-            if not any(
-                it.account_id in moved
-                and it.mql is not None
-                and it.mql.ts > since
-                and (r := snap.routing.get(it.mql.mql_id)) is not None
-                and r.assigned_to != e
-                for it in snap.items
-            ):
-                return False
-        return True
-    return True  # generic: a quiet stretch is enough
-
-
 def run_tick(
     conn: psycopg.Connection,
     as_of: datetime,
@@ -282,8 +256,8 @@ def run_tick(
     ):
         attached[stream(r)].add(r["item_id"])
 
-    # A finding that arrives after a person resolved its incident is a breach of that fix: it goes to a breach
-    # stream of the same group (SPEC 3). Quiet auto-resolves reopen nothing: the 15-findings rule applies again.
+    # A finding that arrives during the 30 monitoring days after a person resolved its incident is a breach of
+    # that fix: it goes to a breach stream of the same group (SPEC 3). Later ones start a new episode.
     members: dict[tuple[str, str], list[str]] = {k: [f.entity_key for f in v] for k, v in groups.items()}
     breach_of: dict[tuple[str, str], str] = {}
     for key in list(groups):
@@ -291,17 +265,28 @@ def run_tick(
         if key[1].startswith("breach:") or not eps:
             continue
         last = eps[-1]
-        if last["resolved_at"] is not None and last["resolution_kind"] == "manual":
-            later = [f for f in groups.pop(key) if f.found_at > last["resolved_at"]]
-            bkey = (key[0], "breach:" + key[1])
-            groups[bkey] += later
-            members[bkey] = [f.entity_key for f in groups[bkey]]
-            breach_of[bkey] = last["incident_id"]
+        if last["resolved_at"] is not None:
+            until = last["monitoring_until"] or last["resolved_at"] + MONITORING
+            beps = episodes.get((key[0], "breach:" + key[1]))
+            breach_open = (
+                bool(beps) and beps[-1]["resolved_at"] is None
+            )  # a breach in progress keeps taking them
+            within = [
+                f
+                for f in groups[key]
+                if last["resolved_at"] < f.found_at and (breach_open or f.found_at <= until)
+            ]
+            if within:
+                groups[key] = [f for f in groups[key] if f not in within]
+                bkey = (key[0], "breach:" + key[1])
+                groups[bkey] += within
+                members[bkey] = [f.entity_key for f in within]
+                breach_of[bkey] = last["incident_id"]
     for key, eps in episodes.items():
         if key[1].startswith("breach:") and eps[-1]["resolved_at"] is not None:
             breach_of.setdefault(key, eps[-1]["incident_id"])
 
-    # Every incident still open, whether or not it has findings this tick (an old one can go quiet and resolve).
+    # Every incident still open, whether or not it has findings this tick (its SLA keeps running).
     open_now = {
         k: next((e for e in reversed(v) if e["resolved_at"] is None), None) for k, v in episodes.items()
     }
@@ -328,11 +313,7 @@ def run_tick(
             row = conn.execute(
                 "SELECT * FROM incidents WHERE incident_id = %s", (active["incident_id"],)
             ).fetchone()
-            if _auto_resolve(conn, snap, row, as_of, members.get(key, [])):
-                result.incidents_resolved += 1
-                pending.followups.append((row["incident_id"], "resolved"))
-            else:
-                pending.followups += _sla_breaches(conn, row, as_of)
+            pending.followups += _sla_breaches(conn, row, as_of)
             continue
         if generic:
             fresh = [f for f in fresh if f.found_at > as_of - GENERIC_WINDOW]
@@ -524,24 +505,3 @@ def _attach(
         )
         detail["severity"] = {"from": inc["severity"], "to": sev}
     _event(conn, inc["incident_id"], as_of, "updated", detail)
-
-
-def _auto_resolve(conn, snap: Snapshot, inc: dict, as_of: datetime, member_list: list[str]) -> bool:
-    if inc["resolved_at"] is not None:
-        return False
-    last = conn.execute(
-        "SELECT max(found_at) m FROM incident_findings WHERE incident_id = %s AND found_at <= %s",
-        (inc["incident_id"], as_of),
-    ).fetchone()["m"]
-    if (
-        last is None
-        or as_of - last < (GENERIC_WINDOW if inc["cause_id"].startswith("generic") else QUIET_TO_RESOLVE)
-        or not _recovered(snap, inc["cause_id"], member_list or [inc["entity_key"]], last)
-    ):
-        return False
-    conn.execute(
-        "UPDATE incidents SET resolved_at = %s, resolution_kind = 'auto' WHERE incident_id = %s",
-        (as_of, inc["incident_id"]),
-    )
-    _event(conn, inc["incident_id"], as_of, "resolved", {"kind": "auto", "last_finding_at": last.isoformat()})
-    return True

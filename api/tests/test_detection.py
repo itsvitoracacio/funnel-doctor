@@ -1,7 +1,7 @@
 """The detection tick, incidents and the two routers, against the local database (skips without one)."""
 
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -202,7 +202,11 @@ def test_acknowledge_and_resolve(client, world):
     before = client.get(f"/api/incidents/{na02}", params={"as_of": "2026-09-05T00:00:00Z"}).json()
     assert before["status"] == "open"  # the acknowledgement had not happened yet
     r = client.post(f"/api/incidents/{na02}/resolve").json()
-    assert r["status"] == "resolved" and client.get(f"/api/incidents/{na02}").json()["status"] == "resolved"
+    until = (END + timedelta(days=30)).isoformat().replace("+00:00", "Z")
+    assert (r["status"], r["monitoring_until"]) == ("monitoring", until)  # a person's resolve starts 30 days
+    assert client.get(f"/api/incidents/{na02}").json()["status"] == "monitoring"
+    later = (END + timedelta(days=31)).isoformat()
+    assert client.get(f"/api/incidents/{na02}", params={"as_of": later}).json()["status"] == "archived"
     assert client.post("/api/incidents/INC-nope/resolve").status_code == 404
 
 

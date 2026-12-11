@@ -81,7 +81,7 @@ def test_p2_incidents_opened_on_one_tick_go_in_one_batch(wiring):
     assert len(batches) == 1
     assert set(batches[0]["ids"]) == {
         iid(conn, "generic:routed", "routed:unassigned_queue"),
-        iid(conn, "generic:notified", "notified:list_import"),
+        iid(conn, "generic:notified", "notified"),
     }
     assert not [c for c in calls if c["call"] == "dispatch" and c["kind"] == "opened"]
     ev = conn.execute("SELECT incident_id FROM incident_events WHERE kind = 'alert_sent'").fetchall()
