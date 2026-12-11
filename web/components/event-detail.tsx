@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useApi, useClock } from "@/lib/hooks";
 import { isPendingFix, STEP_LABEL, stepLabel, type S } from "@/lib/api";
 import { fmtDt } from "@/lib/time";
-import { L, Label, Load, Muted, Verdict } from "@/components/bits";
+import { KeyValues, L, Label, Load, Muted, Verdict, type KvRow } from "@/components/bits";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
@@ -241,6 +241,43 @@ export function Copy({ value, children }: { value: string; children?: React.Reac
   );
 }
 
+/** The row's own values first, then each value read from another table (muted, with its source). A field the API does not return is a dash. */
+function rowFields(e: S["EventDetail"]): KvRow[] {
+  const lk = (step: string, table: string) => first(find(e.steps_detail.find((s) => s.step === step) ?? ({ lookups: [] } as unknown as Step), table));
+  const m = lk("mql_created", "mql_events");
+  const r = lk("routed", "routing_log");
+  const t = (v: unknown) => (typeof v === "string" ? fmtDt(v) : (v as React.ReactNode));
+  return [
+    { label: "item id", value: e.item_id },
+    { label: "item type", value: e.item_type === "form_submission" ? "form submission" : "list import" },
+    { label: "received", value: fmtDt(e.timestamp) },
+    { label: "window ends", value: e.window_end ? fmtDt(e.window_end) : null },
+    { label: "contact id", value: e.contact_id },
+    { label: "priority", value: e.priority },
+    { label: "health", value: e.health },
+    { label: "outcome", value: e.outcome },
+    { label: "failed step", value: e.failed_step ? stepLabel(e.failed_step) : null },
+    { label: "cause", value: e.cause_id },
+    { label: "incident", value: e.incident_id },
+    { label: "email", from: "contacts.email", value: e.contact_email },
+    { label: "first name", from: "contacts.first_name", value: null },
+    { label: "last name", from: "contacts.last_name", value: null },
+    { label: "account id", from: "contacts.account_id (matched on contact id)", value: e.account_id },
+    { label: "account name", from: "accounts.name", value: e.account_name },
+    { label: "current owner", from: "accounts.ad_owner", value: m?.current_owner as string | undefined },
+    { label: "form id", from: "form_submissions.form_id", value: e.form_id },
+    { label: "form name", from: "forms.name", value: e.form_name },
+    { label: "source", from: "form_submissions.source", value: m?.source as string | undefined },
+    { label: "mql id", from: "mql_events.mql_id", value: e.mql_id },
+    { label: "mql time", from: "mql_events.mql_timestamp", value: t(m?.mql_timestamp) },
+    { label: "owner at mql", from: "accounts.ad_owner", value: m?.owner_at_mql as string | undefined },
+    { label: "status today", from: "mql_events.status_today", value: m?.status_today as string | undefined },
+    { label: "assigned to", from: "routing_log.assigned_to", value: e.assigned_to },
+    { label: "assigned at", from: "routing_log.assigned_at", value: t(r?.assigned_at) },
+    { label: "assigned by", from: "routing_log.assigned_by", value: r?.assigned_by as string | undefined },
+  ];
+}
+
 /** Heading: id, priority, verdict, incident label; then when it arrived and when its window ends. No line-height anywhere, so every part centers on one axis. */
 export function EventHeader({ e }: { e: S["EventDetail"] }) {
   return (
@@ -275,7 +312,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
   return <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-foreground">{children}</h3>;
 }
 
-/** Contact & account, the checkpoint line, then the step trace. */
+/** Every field of the row, the checkpoint line, then the step trace. */
 export function EventBody({ e }: { e: S["EventDetail"] }) {
   const steps = shown(e);
   const [open, setOpen] = useState<Set<string>>(() => new Set(steps.filter((s) => s.status === "failed").map((s) => s.step)));
@@ -299,36 +336,8 @@ export function EventBody({ e }: { e: S["EventDetail"] }) {
         </div>
       )}
       <div className="mt-7 border border-border p-3.5">
-        <SectionTitle>contact &amp; account</SectionTitle>
-        <div className="grid grid-cols-2 gap-x-6">
-        <dl className="space-y-3">
-          <Field k="contact">
-            <Copy value={e.contact_id} />
-            {e.contact_email && (
-              <>
-                {" · "}
-                <Copy value={e.contact_email} />
-              </>
-            )}
-          </Field>
-          <Field k="account">
-            {e.account_id ? <Copy value={e.account_id} /> : "–"}
-            {e.account_name && (
-              <>
-                {" · "}
-                <Copy value={e.account_name} />
-              </>
-            )}
-          </Field>
-        </dl>
-        <dl className="space-y-3 border-l border-border pl-6">
-          <Field k="source">{e.form_name ?? e.form_id ?? "–"}</Field>
-          <div className="flex gap-16">
-            <Field k="mql">{e.mql_id ? <Copy value={e.mql_id} /> : "–"}</Field>
-            <Field k="assigned to">{e.assigned_to ? <Copy value={e.assigned_to} /> : "–"}</Field>
-          </div>
-        </dl>
-        </div>
+        <SectionTitle>row</SectionTitle>
+        <KeyValues rows={rowFields(e)} />
       </div>
       <Label>progress</Label>
       <Dots items={steps.map((x) => ({ id: x.step, label: stepLabel(x.step), status: x.status }))} onPick={(id) => steps.find((x) => x.step === id && happened(x)) && pick(id)} />
