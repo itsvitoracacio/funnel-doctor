@@ -187,6 +187,20 @@ def evaluate_item(snap: Snapshot, item: Item) -> ItemTrace:
     return _finish(item, steps, wend, assigned_to)
 
 
+def health_outcome(steps: dict[str, str]) -> tuple[str, str]:
+    """(health, outcome) for the two table columns. Outcome is the status step; a skipped status means the input never became an MQL."""
+    health = (
+        "failed"
+        if any(
+            steps.get(k) == "failed"
+            for k in ("capture", "mql_created", "routed", "notified", "sales_activity")
+        )
+        else "healthy"
+    )
+    outcome = {"ok": "worked", "pending": "within_window"}.get(steps.get("status_updated", ""), "unworked")
+    return health, outcome
+
+
 def _finish(item: Item, steps: list[StepEval], wend: datetime | None, assigned_to: str | None) -> ItemTrace:
     failed = [s for s in steps if s.status == "failed"]
     if failed:
@@ -216,6 +230,8 @@ def trace_all(snap: Snapshot) -> dict[str, ItemTrace]:
 # ---------------------------------------------------------------- summaries
 def to_summary(t: ItemTrace, incident_id: str | None = None) -> EventSummary:
     i = t.item
+    steps = {s.step: s.status for s in t.steps}
+    health, outcome = health_outcome(steps)
     return EventSummary(
         item_id=i.item_id,
         item_type=i.item_type,
@@ -230,8 +246,10 @@ def to_summary(t: ItemTrace, incident_id: str | None = None) -> EventSummary:
         assigned_to=t.assigned_to,
         priority=i.priority,
         window_end=t.window_end,
-        steps={s.step: s.status for s in t.steps},
+        steps=steps,
         verdict=t.verdict,
+        health=health,
+        outcome=outcome,
         failed_step=t.failed_step,
         cause_id=t.cause_id,
         incident_id=incident_id,

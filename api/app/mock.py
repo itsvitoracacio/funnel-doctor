@@ -7,6 +7,7 @@ Nothing outside routers/ should import this.
 from datetime import UTC, date, datetime, timedelta
 
 from app.constants import SIM_END, SIM_START
+from app.pipeline.trace import health_outcome
 from app.schemas import (
     AlertDelivery,
     Diagnosis,
@@ -343,6 +344,7 @@ _EV = [
 def _event(row) -> EventSummary:
     iid, typ, ts, form, fname, mql, owner, prio, steps, verdict, fstep, cause, inc = row
     t = _dt(ts)
+    health, outcome = health_outcome(steps)
     return EventSummary(
         item_id=iid,
         item_type=typ,
@@ -359,6 +361,8 @@ def _event(row) -> EventSummary:
         window_end=(t + timedelta(hours=24 if prio == "P1" else 168)) if prio else None,
         steps=steps,
         verdict=verdict,
+        health=health,
+        outcome=outcome,
         failed_step=fstep,
         cause_id=cause,
         incident_id=inc,

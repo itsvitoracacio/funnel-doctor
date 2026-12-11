@@ -38,6 +38,60 @@ Ideal state, checked by looking at pixel captures of each page at 1440 px and at
 8. `bun run lint` and `bun run build` pass. Verify with Interceptor pixel captures (Monitor with the panel open, Monitor with a day filter, Incidents with the panel open, the time bar open and closed, the sidebar collapsed, one page at 390 px). Reset the local database to the dry backfill first (`POST /api/sim/reset`, then `advance` to `2026-10-01T00:00:00Z` with `deliver=false`).
 9. One PR into `dev`. Report in `docs/requests/s4-round-5-report.md` with what you verified and what you did not. If a field you need is missing from the API, write a request file instead of working around it.
 
-### Everyone else
+## Round 6: deadline plan, new rules, the learning loop
 
-Nothing. S5's deployment work is on hold. Vitor reviews the app locally and brings changes here.
+Vitor presents at about 02:20 (UTC-3) on 2026-12-11. Clock times below are UTC-3. Rules for everyone:
+
+- Nothing deploys until the end. Push branches and open PRs as usual; S5 freezes Vercel builds first (below). Do not run anything against the Neon databases or Vercel.
+- Cut lines: Tier 1 merged into `dev` by 23:45; Tier 2 merged by 00:50; from 00:50 only deploy, backfill and rehearsal. If Tier 2 is not verified by 00:50, `DETECTION_MODE=seeded` ships and SPEC 12 reads as the design.
+- Contract merged by the director (PR "round 6 contract"): `health` and `outcome` on every event (already computed in `pipeline/trace.py:health_outcome`), `IncidentSummary.kind/check_id/acknowledged_by/resolved_by/monitoring_until`, statuses `monitoring` and `archived`, `IncidentAction.actor`, `EventDetail.check_results`, `Check`, `Proposal` and friends, `AdvanceRequest.auto_approve`, and stub routes `GET /api/checks`, `GET /api/proposals`, `GET /api/proposals/{id}`, `POST /api/proposals/{id}/approve|reject|confirm` in `routers/proposals.py` (lists empty, actions answer 501). Run `bun run gen:api` after rebasing. SPEC sections 1, 3 and the new 12 hold the rules.
+- Do not edit `schemas.py`. Ask in your report file.
+
+### S5 (start now, small)
+
+Ideal state: no Vercel build starts for any branch, `dev` and `prod` included, until the director says go. Verify by reading the project settings back through the API (do not test by pushing). The freeze is one reversible switch per project, documented in `docs/deploy-runbook.md`. Then write `scripts/deploy-day.sh` and a short `docs/deploy-day.md`: the exact order for the single deploy (Vitor upgrades to Vercel Pro; unfreeze; apply `scripts/db.sh setup` to the Neon dev and prod databases for the new tables; set `DETECTION_MODE` in both Vercel API projects; deploy `dev`, then `prod` after Vitor's yes; backfill each database with `deliver=false`; deep health check; watchdog repoint; screenshot of each deployed page). Dry-run every command that does not touch Vercel or Neon. Report in `docs/requests/s5-round-6-report.md`.
+
+### S2 (engine and API): Tier 1 first, then Tier 2
+
+Tier 1, one PR into `dev`, by 23:45:
+
+1. Severity and SLA by value and priority only (SPEC 3, Incidents): critical $500k or more; high any P1 item or $250k or more; medium otherwise. Drop the cause-based and "fully broken" logic; keep escalation upward only. Update `api/tests` that assert the old severities.
+2. Incident ids `INC-001` ... `INC-999`, one sequence by opening order across the whole table, stable across reruns; cause and entity stay in their own fields.
+3. `acknowledged_by` and `resolved_by` from `IncidentAction.actor` (null actor stored as "unknown"), written to the incident and the timeline detail. Add the columns in `db/` migrations the way S1 does it.
+4. Status derivation with `monitoring_until` (SPEC 3). With no prevention check live it stays `resolved`.
+
+Tier 2, a second PR by 00:50 (SPEC 12 is the spec):
+
+5. `DETECTION_MODE=seeded|learning` in config. In learning mode `routed` and `notified` are `skipped` with the reason "no check yet" until their check is live; the seeded rules do not run.
+6. Tables `checks` and `proposals`; the registry with `active_from`; the catalog of about 14 to 16 templates as pure functions (`app/learning/catalog.py`), at least four that match nothing in the data; retroactive evaluation over old rows; `check_results` and `failed_checks` on events; a check that fails makes `health` failed.
+7. The tick calls S3's `investigate` (below) for unexplained unworked inputs, stores the `Proposal`, opens an incident for it (scoped by the cut, or unscoped), and on approve: applies the check at the approval time (`prevention` becomes `applied`), puts the `fix` part in `awaiting_confirmation`. `confirm` with part `fix` resolves the incident and sets `monitoring_until` to 30 days later. Daily monitoring days; a new flag after the fix opens a `prevention_breach` incident (same id sequence, same severity and alert rules). `auto_approve` on advance approves and also confirms nothing (the fix waits for a person unless the oracle test sets a flag).
+8. The proposals routes in `routers/proposals.py` become real. `POST /api/sim/reset` also empties `checks` and `proposals` (you may edit S1's `sim/clock.py` for that).
+9. Tests for each of the above; the existing seeded tests keep passing. Report in `docs/requests/s2-round-6-report.md`.
+
+### S3 (agent): start now, Tier 2 only
+
+1. `app/learning/cuts.py`, deterministic and pure: `build_feature_table(snapshot) -> list[dict]` (one row per input, every entity joined, columns derived from the schema, numbers and dates bucketed) and `search_cuts(rows, min_support=15, purity=0.95, max_conditions=2, shuffles=20) -> CutResult` exactly as SPEC 12 step 2 describes (level-wise search, support pruning, stop at the first level with survivors, remove covered inputs and repeat, `chance_matches` from shuffled labels, unscoped when none). Unit tests with synthetic rows, including a case where only a two-condition cut explains the data and one where nothing does.
+2. `app/agent/investigator.py`: `investigate(conn, snapshot, cut_result, as_of) -> Proposal` (the draft, without ids S2 assigns). A LangGraph graph: hypotheses from the shortlist, verification with read-only queries limited to data up to `as_of`, the choice of a catalog template and its parameters (the catalog is S2's `app/learning/catalog.py`; agree the template ids and parameter shape with S2 in a request file in the first 20 minutes), the backtest, the fix request text. `AGENT_MODE` rules as today (stub, live, cache_only; the 10 s cutoff and a template fallback that proposes nothing and marks the incident unscoped). Every call traced with tags `proposal`, `incident_id`, `env`.
+3. `api/tests/test_oracle.py` and a LangSmith eval as SPEC 12 "Grading". Stub-mode results are enough for CI; run it live once and put the numbers in your report.
+4. Report in `docs/requests/s3-round-6-report.md`.
+
+### S4 (UI): round 6 goes on top of round 5
+
+Rebase on `dev` when round 5 merges (or adapt if your files differ from what round 5 describes; Vitor and you have been changing things I have not seen). Ideal state, checked with Interceptor captures:
+
+Tier 1, by 23:45:
+
+1. First load asks for a name (a small dialog, stored in `localStorage`, editable from the sidebar footer). Every acknowledge, resolve, approve, reject and confirm sends it as `actor`; the incident panel shows who and when.
+2. The table has two columns where the verdict was: `health` (`healthy` / `failed`) and `outcome` (`within window` / `worked` / `unworked`), with the row detail columns after them. The activity chart keeps `verdict` and its colors; its legend says "within window" where it said "in progress".
+3. The time-travel bar (inside the DeLorean flow) has previous day, next day, previous Monday, next Monday. Going forward past the frontier runs an advance: show a confirmation that names the date range and the "send alerts" setting, default off.
+4. Incident ids show as returned (`INC-001`). Status chips cover `monitoring` and `archived`; `prevention_breach` incidents carry a visible kind label.
+
+Tier 2, by 00:50 (everything must render fine while the lists are empty):
+
+5. The row panel lists `check_results` after the six steps, each with status, reason, lookups and the date the check went live.
+6. The incident panel gets a Proposal section: the scope cut (conditions, support, purity, chance matches), hypotheses with their evidence, the backtest numbers, the prevention part and the fix part. Buttons: Approve, Reject (asks for a reason), and for a part in `awaiting_confirmation` a "Confirm fixed" button. A scoped-less proposal says so and offers no approve button. Monitoring progress (days checked of 30, breaches) shows after approval. An "Unscoped" label is not an error state.
+7. `bun run lint` and `bun run build` pass. Report in `docs/requests/s4-round-6-report.md`.
+
+### Director
+
+I merge each PR when CI is green, rebase sessions on conflicts, and keep this file current. S1 stays closed.

@@ -296,6 +296,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Checks */
+        get: operations["list_checks_api_checks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Proposals */
+        get: operations["list_proposals_api_proposals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proposals/{proposal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Proposal */
+        get: operations["get_proposal_api_proposals__proposal_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proposals/{proposal_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve */
+        post: operations["approve_api_proposals__proposal_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proposals/{proposal_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject */
+        post: operations["reject_api_proposals__proposal_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proposals/{proposal_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm */
+        post: operations["confirm_api_proposals__proposal_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -326,6 +428,12 @@ export interface components {
              * @default true
              */
             deliver: boolean;
+            /**
+             * Auto Approve
+             * @description Replay only (learning mode): approve every proposal the moment it is made, as actor 'auto'
+             * @default false
+             */
+            auto_approve: boolean;
         };
         /** AdvanceResult */
         AdvanceResult: {
@@ -371,6 +479,137 @@ export interface components {
             status: "sent" | "failed" | "dry_run";
             /** Error */
             error?: string | null;
+        };
+        /** Backtest */
+        Backtest: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /**
+             * Caught
+             * @description Past unworked inputs the check would have flagged
+             */
+            caught: number;
+            /**
+             * False Positives
+             * @description Past worked inputs the check would have flagged
+             */
+            false_positives: number;
+            /**
+             * Earliest Catch Lead Hours
+             * @description How long before the response window closed the check would have fired, on average
+             */
+            earliest_catch_lead_hours?: number | null;
+        };
+        /** Check */
+        Check: {
+            /**
+             * Check Id
+             * @description CHK-001 ...
+             */
+            check_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Template
+             * @description Catalog template id, e.g. 'delivery_failed', 'owner_inactive'
+             */
+            template: string;
+            /**
+             * Params
+             * @default {}
+             */
+            params: {
+                [key: string]: unknown;
+            };
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "baseline" | "proposed" | "active" | "retired";
+            /** Active From */
+            active_from?: string | null;
+            /** Proposal Id */
+            proposal_id?: string | null;
+            /**
+             * Fired Count
+             * @description Inputs flagged at as_of
+             * @default 0
+             */
+            fired_count: number;
+        };
+        /**
+         * CheckResult
+         * @description One added check (learned by the system) evaluated on one input. Shown in the row panel after the six steps.
+         */
+        CheckResult: {
+            /** Check Id */
+            check_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "failed" | "pending" | "not_applicable";
+            /**
+             * Active From
+             * Format: date-time
+             * @description Virtual time the check went live; it is evaluated on older rows too
+             */
+            active_from: string;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Lookups
+             * @default []
+             */
+            lookups: components["schemas"]["Lookup"][];
+        };
+        /**
+         * Cut
+         * @description A slice of the unworked inputs (one or two conditions). `purity` is the share of inputs inside it that are unworked.
+         */
+        Cut: {
+            /**
+             * Conditions
+             * @description At most two
+             */
+            conditions: components["schemas"]["CutCondition"][];
+            /**
+             * Support
+             * @description Unworked inputs inside the cut
+             */
+            support: number;
+            /**
+             * Total
+             * @description All inputs inside the cut, since its start date
+             */
+            total: number;
+            /** Purity */
+            purity: number;
+            /**
+             * Starts At
+             * @description First unworked input of the cut
+             */
+            starts_at?: string | null;
+            /**
+             * Chance Matches
+             * @description Pure cuts of the same size found when the unworked labels are shuffled (false-discovery count)
+             */
+            chance_matches: number;
+        };
+        /** CutCondition */
+        CutCondition: {
+            /**
+             * Dimension
+             * @description Feature-table column, e.g. 'channel', 'owner_active_at_assignment', 'form_id'
+             */
+            dimension: string;
+            /** Value */
+            value: string;
         };
         /** DailyActivity */
         DailyActivity: {
@@ -482,17 +721,41 @@ export interface components {
             };
             /**
              * Verdict
+             * @description Legacy three-way verdict. The table shows `health` and `outcome` instead.
              * @enum {string}
              */
             verdict: "healthy" | "in_progress" | "failed";
+            /**
+             * Health
+             * @description failed when any of capture, mql_created, routed, notified, sales_activity failed, or an added check failed
+             * @enum {string}
+             */
+            health: "healthy" | "failed";
+            /**
+             * Outcome
+             * @description worked = status moved off MQL within the window; unworked = it did not (or the input never became an MQL); within_window = still open
+             * @enum {string}
+             */
+            outcome: "within_window" | "worked" | "unworked";
             /** Failed Step */
             failed_step?: ("capture" | "mql_created" | "routed" | "notified" | "sales_activity" | "status_updated") | null;
+            /**
+             * Failed Checks
+             * @description check_ids of added checks that failed on this row
+             * @default []
+             */
+            failed_checks: string[];
             /** Cause Id */
             cause_id?: string | null;
             /** Incident Id */
             incident_id?: string | null;
             /** Steps Detail */
             steps_detail: components["schemas"]["StepResult"][];
+            /**
+             * Check Results
+             * @default []
+             */
+            check_results: components["schemas"]["CheckResult"][];
             incident?: components["schemas"]["IncidentSummary"] | null;
         };
         /** EventSummary */
@@ -538,11 +801,30 @@ export interface components {
             };
             /**
              * Verdict
+             * @description Legacy three-way verdict. The table shows `health` and `outcome` instead.
              * @enum {string}
              */
             verdict: "healthy" | "in_progress" | "failed";
+            /**
+             * Health
+             * @description failed when any of capture, mql_created, routed, notified, sales_activity failed, or an added check failed
+             * @enum {string}
+             */
+            health: "healthy" | "failed";
+            /**
+             * Outcome
+             * @description worked = status moved off MQL within the window; unworked = it did not (or the input never became an MQL); within_window = still open
+             * @enum {string}
+             */
+            outcome: "within_window" | "worked" | "unworked";
             /** Failed Step */
             failed_step?: ("capture" | "mql_created" | "routed" | "notified" | "sales_activity" | "status_updated") | null;
+            /**
+             * Failed Checks
+             * @description check_ids of added checks that failed on this row
+             * @default []
+             */
+            failed_checks: string[];
             /** Cause Id */
             cause_id?: string | null;
             /** Incident Id */
@@ -591,10 +873,30 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** Hypothesis */
+        Hypothesis: {
+            /** Statement */
+            statement: string;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "supported" | "refuted" | "inconclusive";
+            /**
+             * Evidence
+             * @default []
+             */
+            evidence: components["schemas"]["Lookup"][];
+        };
         /** IncidentAction */
         IncidentAction: {
             /** Note */
             note?: string | null;
+            /**
+             * Actor
+             * @description Name the person typed on first load (browser storage)
+             */
+            actor?: string | null;
         };
         /** IncidentDetail */
         IncidentDetail: {
@@ -612,6 +914,17 @@ export interface components {
             /** Title */
             title: string;
             /**
+             * Kind
+             * @default incident
+             * @enum {string}
+             */
+            kind: "incident" | "prevention_breach";
+            /**
+             * Check Id
+             * @description prevention_breach only: the check that fired
+             */
+            check_id?: string | null;
+            /**
              * Severity
              * @enum {string}
              */
@@ -620,7 +933,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "open" | "acknowledged" | "resolved";
+            status: "open" | "acknowledged" | "resolved" | "monitoring" | "archived";
             /**
              * Opened At
              * Format: date-time
@@ -628,8 +941,17 @@ export interface components {
             opened_at: string;
             /** Acknowledged At */
             acknowledged_at?: string | null;
+            /** Acknowledged By */
+            acknowledged_by?: string | null;
             /** Resolved At */
             resolved_at?: string | null;
+            /** Resolved By */
+            resolved_by?: string | null;
+            /**
+             * Monitoring Until
+             * @description Set when a prevention check is live: after resolved_at the status is monitoring until this time, then archived
+             */
+            monitoring_until?: string | null;
             /**
              * Affected Count
              * @description Findings with found_at <= as_of
@@ -639,6 +961,8 @@ export interface components {
             value_at_stake_usd: number;
             sla: components["schemas"]["SlaStatus"];
             diagnosis?: components["schemas"]["Diagnosis"] | null;
+            /** Proposal Id */
+            proposal_id?: string | null;
             /**
              * Sample Items
              * @description Up to 10 affected items
@@ -672,6 +996,17 @@ export interface components {
             /** Title */
             title: string;
             /**
+             * Kind
+             * @default incident
+             * @enum {string}
+             */
+            kind: "incident" | "prevention_breach";
+            /**
+             * Check Id
+             * @description prevention_breach only: the check that fired
+             */
+            check_id?: string | null;
+            /**
              * Severity
              * @enum {string}
              */
@@ -680,7 +1015,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "open" | "acknowledged" | "resolved";
+            status: "open" | "acknowledged" | "resolved" | "monitoring" | "archived";
             /**
              * Opened At
              * Format: date-time
@@ -688,8 +1023,17 @@ export interface components {
             opened_at: string;
             /** Acknowledged At */
             acknowledged_at?: string | null;
+            /** Acknowledged By */
+            acknowledged_by?: string | null;
             /** Resolved At */
             resolved_at?: string | null;
+            /** Resolved By */
+            resolved_by?: string | null;
+            /**
+             * Monitoring Until
+             * @description Set when a prevention check is live: after resolved_at the status is monitoring until this time, then archived
+             */
+            monitoring_until?: string | null;
             /**
              * Affected Count
              * @description Findings with found_at <= as_of
@@ -727,6 +1071,15 @@ export interface components {
              */
             note?: string | null;
         };
+        /** MonitoringStatus */
+        MonitoringStatus: {
+            /** Days Total */
+            days_total: number;
+            /** Days Checked */
+            days_checked: number;
+            /** Breaches */
+            breaches: number;
+        };
         /** MqlRow */
         MqlRow: {
             /** Mql Id */
@@ -756,6 +1109,108 @@ export interface components {
             worked_at?: string | null;
             /** Changed By */
             changed_by?: string | null;
+        };
+        /** Proposal */
+        Proposal: {
+            /**
+             * Proposal Id
+             * @description PRP-001 ...
+             */
+            proposal_id: string;
+            /** Incident Id */
+            incident_id?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Scoped
+             * @description False = no pure cut of one or two conditions was found; a person takes over
+             */
+            scoped: boolean;
+            scope?: components["schemas"]["Cut"] | null;
+            /**
+             * Alternatives
+             * @description Runner-up cuts the search shortlisted
+             * @default []
+             */
+            alternatives: components["schemas"]["Cut"][];
+            /**
+             * Hypotheses
+             * @default []
+             */
+            hypotheses: components["schemas"]["Hypothesis"][];
+            check?: components["schemas"]["Check"] | null;
+            backtest?: components["schemas"]["Backtest"] | null;
+            prevention?: components["schemas"]["ProposalPart"] | null;
+            fix?: components["schemas"]["ProposalPart"] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "proposed" | "approved" | "rejected";
+            /** Decided By */
+            decided_by?: string | null;
+            /** Decided At */
+            decided_at?: string | null;
+            /** Reject Reason */
+            reject_reason?: string | null;
+            monitoring?: components["schemas"]["MonitoringStatus"] | null;
+            /**
+             * Trace Url
+             * @description LangSmith run URL
+             */
+            trace_url?: string | null;
+        };
+        /** ProposalConfirm */
+        ProposalConfirm: {
+            /** Actor */
+            actor: string;
+            /**
+             * Part
+             * @enum {string}
+             */
+            part: "prevention" | "fix";
+        };
+        /** ProposalDecision */
+        ProposalDecision: {
+            /** Actor */
+            actor: string;
+            /**
+             * Reason
+             * @description Required on reject
+             */
+            reason?: string | null;
+        };
+        /**
+         * ProposalPart
+         * @description Prevention or fix. `internal` parts are applied by the system on approve; `external` ones wait for a person.
+         */
+        ProposalPart: {
+            /** Description */
+            description: string;
+            /**
+             * Owner
+             * @enum {string}
+             */
+            owner: "internal" | "external";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "proposed" | "applied" | "awaiting_confirmation" | "confirmed" | "rejected";
+            /**
+             * Request Text
+             * @description external: the message to send to the owning team
+             */
+            request_text?: string | null;
+            /** Affected Rows */
+            affected_rows?: number | null;
+            /** Done By */
+            done_by?: string | null;
+            /** Done At */
+            done_at?: string | null;
         };
         /** SimState */
         SimState: {
@@ -1205,7 +1660,7 @@ export interface operations {
         parameters: {
             query?: {
                 as_of?: string | null;
-                status?: ("open" | "acknowledged" | "resolved") | null;
+                status?: ("open" | "acknowledged" | "resolved" | "monitoring" | "archived") | null;
             };
             header?: never;
             path?: never;
@@ -1452,6 +1907,208 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MqlRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_checks_api_checks_get: {
+        parameters: {
+            query?: {
+                as_of?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Check"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_proposals_api_proposals_get: {
+        parameters: {
+            query?: {
+                as_of?: string | null;
+                status?: string | null;
+                incident_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_proposal_api_proposals__proposal_id__get: {
+        parameters: {
+            query?: {
+                as_of?: string | null;
+            };
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_api_proposals__proposal_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_api_proposals__proposal_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_api_proposals__proposal_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalConfirm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"];
                 };
             };
             /** @description Validation Error */
