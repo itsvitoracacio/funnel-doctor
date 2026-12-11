@@ -275,3 +275,21 @@ Add a test for each field. Report in `docs/requests/s2-round-11-report.md`. PR i
 ## Round 11c (S4 only): contact names in the row panel
 
 S2's PR #66 is merged. The `mql_created` step now carries a `contacts` lookup with `first_name` and `last_name`. The row panel hardcodes null for both; read them from that lookup, show a dash when it is empty, and leave every other field as it is. One small PR into `dev`, report in `docs/requests/s4-round-11-report.md`.
+
+## Round 12
+
+Contract: `IncidentDetail.scope` (same `Cut` shape as a proposal's scope) is new; `docs/openapi.json` and `web/lib/api-types.ts` are regenerated in this PR. Vitor reverted most of S4's round 11 work; do only what is listed here.
+
+### S2 (API)
+
+Seeded mode has no proposal, so fill `IncidentDetail.scope` from the incident's own findings. Reuse S3's cut search (`app/learning/cuts.py`, `search_cuts`), run on the feature table with the incident's affected items as the positive label, and return the best pure cut; null when none is found. Do not write a proposal or a check. Learning mode keeps the proposal's scope and leaves `scope` null. Tests: the three known incidents return a scope that names their cause (1a: the v2 form ids; 2b: the three departed ADs; 3a: the #mql-emea channel). Report in `docs/requests/s2-round-12-report.md`.
+
+### S4 (UI)
+
+1. Incident panel, Proposal tab: the Scope section shows the pattern of the affected sample: the condition text of `incident.scope` (for example the same text the proposal scope shows), "{support} of the {total} inputs that match went unworked". No "proposed" label, no approve or reject buttons in seeded mode. Until S2's PR merges, show a dash.
+2. Weekly page: hovering the charts and their lines dims nothing. The dimming and opacity change happen only when hovering the "Reported" and "Corrected" labels in the page description area. Tooltips on the chart stay.
+3. Monitor page: the chart legend moves above the chart. Remove the text "column cut off at the top; its true total is printed above it".
+4. Time-travel floating bar: remove the slider, the play button and the speed button ("1x").
+5. Report in `docs/requests/s4-round-12-report.md`.
+
+The lists Vitor asked for (diagnosis values, error-message values) are in `docs/review-texts.md`.

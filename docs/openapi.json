@@ -2766,6 +2766,17 @@
             ],
             "title": "Proposal Id"
           },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Cut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The pattern the affected items share (same Cut shape as a proposal's scope); filled in seeded mode, where no proposal exists"
+          },
           "sample_items": {
             "items": {
               "$ref": "#/components/schemas/EventSummary"

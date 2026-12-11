@@ -202,6 +202,10 @@ class TimelineEntry(BaseModel):
 class IncidentDetail(IncidentSummary):
     diagnosis: Diagnosis | None = None
     proposal_id: str | None = None
+    scope: "Cut | None" = Field(
+        default=None,
+        description="The pattern the affected items share (same Cut shape as a proposal's scope); filled in seeded mode, where no proposal exists",
+    )
     sample_items: list[EventSummary] = Field(default=[], description="Up to 10 affected items")
     deliveries: list[AlertDelivery] = []
     timeline: list[TimelineEntry] = []

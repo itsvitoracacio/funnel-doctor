@@ -975,6 +975,8 @@ export interface components {
             diagnosis?: components["schemas"]["Diagnosis"] | null;
             /** Proposal Id */
             proposal_id?: string | null;
+            /** @description The pattern the affected items share (same Cut shape as a proposal's scope); filled in seeded mode, where no proposal exists */
+            scope?: components["schemas"]["Cut"] | null;
             /**
              * Sample Items
              * @description Up to 10 affected items
