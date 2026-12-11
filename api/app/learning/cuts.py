@@ -142,6 +142,16 @@ def build_feature_table(snapshot, explained: set[str] | None = None) -> list[dic
     return rows
 
 
+def cut_item_ids(rows: list[dict], cut: Cut) -> set[str]:
+    """Every input in `rows` that falls inside the cut (its conditions, from its first unworked input on)."""
+    want = {(c.dimension, c.value) for c in cut.conditions}
+    return {
+        r["item_id"]
+        for r in rows
+        if (cut.starts_at is None or r["ts"] >= cut.starts_at) and all(_s(r.get(d)) == v for d, v in want)
+    }
+
+
 # ------------------------------------------------------------------ search
 @dataclass(frozen=True)
 class _Cond:

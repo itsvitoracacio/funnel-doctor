@@ -84,3 +84,83 @@ def fake_conn_factory():
 
 
 __all__ = ["AS_OF", "CATALOG", "T0", "FakeTemplate", "fake_conn_factory", "make_snapshot"]
+
+
+# ---------------------------------------------------------------- a test-only catalog of generic checks
+def _by_item(snapshot):
+    for it in snapshot.items:
+        yield (
+            it,
+            (snapshot.routing.get(it.mql.mql_id) if it.mql else None),
+            (snapshot.notifications.get(it.mql.mql_id) if it.mql else None),
+        )
+
+
+@dataclass(frozen=True)
+class GenericTemplate:
+    """Generic patterns over the tables, written without reference to any known incident."""
+
+    template_id: str
+    name: str
+    description: str
+    params: dict[str, str]
+    default_params: dict[str, Any] = field(default_factory=dict)
+
+    def evaluate(self, snapshot: Snapshot, params: dict[str, Any]) -> dict[str, str]:
+        out: dict[str, str] = {}
+        tid = self.template_id
+        for it, r, n in _by_item(snapshot):
+            m = it.mql
+            if tid == "delivery_failed" and n and not n.delivered:
+                out[it.item_id] = f"alert to {n.channel} failed: {n.error}"
+            elif tid == "form_without_mql" and it.item_type == "form_submission" and m is None:
+                if it.ts + timedelta(minutes=15) <= snapshot.as_of:
+                    out[it.item_id] = f"submission on {it.form_id} created no MQL"
+            elif tid == "owner_is_old_ad" and m and r:
+                if any(
+                    c.old_ad == r.assigned_to and c.effective <= m.ts.date()
+                    for c in snapshot.changes.get(it.account_id or "", [])
+                ):
+                    out[it.item_id] = f"routed to {r.assigned_to}, the previous AD of the account"
+            elif tid == "owner_inactive" and m and r:
+                end = snapshot.team_end.get(r.assigned_to)
+                if end is not None and end <= m.ts.date():
+                    out[it.item_id] = f"{r.assigned_to} left on {end}"
+            elif tid == "routed_to_queue" and r and r.assigned_to == "SYS-QUEUE":
+                out[it.item_id] = "routed to the system queue"
+            elif tid == "import_without_alert" and it.item_type == "list_import" and m and n is None:
+                out[it.item_id] = "list import with no alert"
+            elif tid == "no_territory" and m and r and r.reason == "no_territory":
+                out[it.item_id] = "account country has no territory"
+        return out
+
+
+GENERIC_CATALOG = {
+    t.template_id: t
+    for t in (
+        GenericTemplate(
+            "delivery_failed", "Alert delivery failed", "An MQL alert was not delivered to its channel.", {}
+        ),
+        GenericTemplate(
+            "form_without_mql", "Submission without MQL", "A form submission created no MQL.", {}
+        ),
+        GenericTemplate(
+            "owner_is_old_ad",
+            "Owner is the account's previous AD",
+            "Routed to the old AD of a territory change.",
+            {},
+        ),
+        GenericTemplate(
+            "owner_inactive", "Owner inactive at assignment", "Routed to someone who had already left.", {}
+        ),
+        GenericTemplate(
+            "routed_to_queue", "Routed to the system queue", "Assigned to the catch-all queue.", {}
+        ),
+        GenericTemplate(
+            "import_without_alert", "Import with no alert", "A list import produced no notification.", {}
+        ),
+        GenericTemplate(
+            "no_territory", "Country with no territory", "Routing found no territory for the country.", {}
+        ),
+    )
+}
