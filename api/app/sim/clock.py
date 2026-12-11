@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 
 import psycopg
 
+from app.config import get_settings
 from app.engine import runner
 from app.learning import store as learning_store
 from app.schemas import SimState
@@ -57,7 +58,7 @@ def get_state(conn: psycopg.Connection) -> SimState:
     r = conn.execute(
         "SELECT sim_start, sim_end, frontier, tick_seconds FROM sim_state WHERE id = 1"
     ).fetchone()
-    return SimState(**r)
+    return SimState(**r, detection_mode=get_settings().detection_mode)
 
 
 def resolve_as_of(conn: psycopg.Connection, as_of: datetime | None) -> datetime:

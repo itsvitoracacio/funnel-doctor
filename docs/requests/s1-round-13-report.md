@@ -26,9 +26,18 @@ Dates alone cannot say which tick wrote a row. A form that joins an incident gro
 
 **Every database needs `scripts/db.sh migrate <url>` before rewind is called** (Neon dev included). Without it the endpoint fails with a database error. Rows written before the migration have no stamp and fall back to the finding's own date.
 
+## Round 13 answers: status
+
+- **Done:** `detection_mode` (`seeded` or `learning`, read from the config) is on `SimState`, so `GET /api/sim` returns it. It has a default of `seeded` in `schemas.py` so `mock.py` keeps building; the real endpoint always sets it.
+- **Done:** `to` accepts `YYYY-MM-DD`, a timestamp with `Z`, a timestamp with an offset, or a timestamp with no zone (taken as UTC). The UTC date part is the day. Tested with four forms.
+- **Done:** the rewind test was run again on `dev` after S2's #80 (breach and monitoring rules). A new test resolves the 1a incident by hand on 08-10, lets the form keep failing so a prevention breach opens inside the 30 monitoring days, then rewinds to the breach day, to 08-12, to 08-10 and to 08-09. Each result equals a fresh pass with the same person's action. Nothing in the rewind had to change.
+- **Done:** merged `dev` into the branch (a merge, not a rebase: the branch is pushed and force-push is not allowed). Regenerated `docs/openapi.json` and `web/lib/api-types.ts` after the merge.
+- **Left as it is, as asked:** the watchlist-table test. S3 adds its tables to `RESET_AND_REWIND_EXTRA` and the reverting function.
+- **Not started:** nothing from the list.
+
 ## Verified
 
-- Full API suite on my local database: 236 passed, ruff check and format clean.
+- Full API suite on my local database after merging dev: 247 passed, ruff check and format clean.
 - `api/tests/test_rewind.py` (13 tests), against the real engine:
   - advance to 08-20, rewind to 08-17, advance to 08-20 again: same incident ids, findings, diagnosis cache keys, deliveries and events as the first pass. This is the test the brief asked for.
   - after advancing to 09-03, rewinding to 08-20 and then to 08-07 leaves exactly what a fresh pass to 08-07 leaves, row for row (incidents, findings, events, diagnoses, deliveries, proposals, checks). Group members and titles are part of that comparison.

@@ -13,7 +13,9 @@ router = APIRouter(prefix="/api/sim", tags=["sim"])
 
 
 class RewindRequest(BaseModel):
-    to: datetime = Field(description="Day to go back to: the frontier lands on 23:59:59 UTC of that day")
+    to: datetime = Field(
+        description="A date (YYYY-MM-DD) or a full timestamp; the UTC date part is the day to go back to. The frontier lands on 23:59:59 UTC of that day"
+    )
 
 
 @router.get("", response_model=SimState)

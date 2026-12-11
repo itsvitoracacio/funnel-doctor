@@ -1297,7 +1297,7 @@ export interface components {
             /**
              * To
              * Format: date-time
-             * @description Day to go back to: the frontier lands on 23:59:59 UTC of that day
+             * @description A date (YYYY-MM-DD) or a full timestamp; the UTC date part is the day to go back to. The frontier lands on 23:59:59 UTC of that day
              */
             to: string;
         };
@@ -1321,6 +1321,13 @@ export interface components {
             frontier: string;
             /** Tick Seconds */
             tick_seconds: number;
+            /**
+             * Detection Mode
+             * @description How incidents are found: the seeded rules, or the learning loop (SPEC 12)
+             * @default seeded
+             * @enum {string}
+             */
+            detection_mode: "seeded" | "learning";
         };
         /** SlaStatus */
         SlaStatus: {

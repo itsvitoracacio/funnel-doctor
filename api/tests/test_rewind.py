@@ -251,6 +251,62 @@ def test_the_endpoint(clock_conn):  # noqa: F811
     assert client.post("/api/sim/rewind", json={}).status_code == 422
 
 
+def _scenario(db, upto: str, rewind_to: str | None = None) -> dict:
+    """A person resolves the 1a incident on 08-10; the form keeps failing, so a prevention breach opens inside the 30
+    monitoring days. Advance to `upto`, then optionally rewind to `rewind_to`."""
+    sim.reset(db)
+    sim.advance(db, utc("2026-08-10T23:59:59Z"), deliver=False)
+    iid = db.execute("SELECT incident_id FROM incidents WHERE cause_id = '1a' ORDER BY opened_at").fetchone()[
+        "incident_id"
+    ]
+    assert client.post(f"/api/incidents/{iid}/resolve", json={"actor": "Vitor"}).status_code == 200
+    sim.advance(db, utc(f"{upto}T23:59:59Z"), deliver=False)
+    if rewind_to:
+        sim.rewind(db, utc(f"{rewind_to}T00:00:00Z"))
+    return dump(db)
+
+
+def test_rewind_over_a_manual_resolve_a_breach_and_monitoring(clock_conn):  # noqa: F811
+    """S2's round 13 rules: a person's resolve starts 30 monitoring days and the next finding of the group opens a
+    prevention breach. Rewinding before the breach, between the resolve and the breach, and before the resolve must each
+    equal a fresh pass with the same person's action."""
+    full = _scenario(clock_conn, "2026-09-20")
+    assert any(i["kind"] == "prevention_breach" for i in full["incidents"]), "the scenario produces a breach"
+    resolved = [i for i in full["incidents"] if i["resolution_kind"] == "manual"]
+    assert resolved and resolved[0]["monitoring_until"]
+    breach_day = min(i["opened_at"] for i in full["incidents"] if i["kind"] == "prevention_breach")[:10]
+    for cut in (breach_day, "2026-08-12", "2026-08-10", "2026-08-09"):
+        sim.reset(clock_conn)
+        got = _scenario(clock_conn, "2026-09-20", cut)
+        want = _scenario(clock_conn, cut) if cut >= "2026-08-10" else fresh_pass(clock_conn, cut)
+        assert got == want, f"rewind to {cut} differs from a fresh pass"
+
+
+def test_to_accepts_a_date_or_a_timestamp_and_uses_the_utc_date(clock_conn):  # noqa: F811
+    sim.advance(clock_conn, utc("2026-04-20T23:59:59Z"), deliver=False)
+    for body, day in (
+        ({"to": "2026-04-15"}, "04-15"),
+        ({"to": "2026-04-12T23:59:59Z"}, "04-12"),
+        ({"to": "2026-04-10T22:30:00-03:00"}, "04-11"),  # 01:30 UTC on the 11th
+        ({"to": "2026-04-09T08:00:00"}, "04-09"),  # no zone: UTC
+    ):
+        r = client.post("/api/sim/rewind", json=body)
+        assert r.status_code == 200, (body, r.text)
+        assert r.json()["frontier"].startswith(f"2026-{day}T23:59:59"), (body, r.json())
+
+
+def test_sim_state_says_which_detection_mode_is_on(clock_conn, monkeypatch):  # noqa: F811
+    assert client.get("/api/sim").json()["detection_mode"] == "seeded"
+    monkeypatch.setenv("DETECTION_MODE", "learning")
+    get_settings.cache_clear()
+    try:
+        assert client.get("/api/sim").json()["detection_mode"] == "learning"
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
+    assert sim.get_state(clock_conn).detection_mode == "seeded"
+
+
 def test_rewind_knows_every_derived_table(conn):  # noqa: F811
     """A table S3 or S2 adds for derived state must be taught to rewind, or the clock would keep rows from a future
     that never happened. Add it to `RESET_AND_REWIND_EXTRA` (and to KNOWN_APP_TABLES) when this fails."""
