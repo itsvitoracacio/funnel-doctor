@@ -32,6 +32,7 @@
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
+  --color-hover: var(--hover);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
@@ -66,6 +67,7 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
+  --hover: oklch(0.945 0 0);
   --muted-foreground: oklch(0.556 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
@@ -138,3 +140,7 @@
   0% { transform: scale(1); opacity: 0.7; }
   100% { transform: scale(2.8); opacity: 0; }
 }
+
+/* Placeholder shown before hydration: same width as the stored sidebar state, so nothing moves when the real one appears. */
+.sb-placeholder { width: 16rem; }
+html[data-sb="0"] .sb-placeholder { width: 3rem; }

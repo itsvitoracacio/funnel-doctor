@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Activity, BarChart3, ListChecks, Server, X } from "lucide-react";
 import { ClockCtx, useApi, useClock, useClockState, useHref, useQueryState } from "@/lib/hooks";
@@ -44,19 +44,19 @@ export function TopActions({ children }: { children: ReactNode }) {
   return actionsEl ? createPortal(children, actionsEl) : null;
 }
 
+/** True once the browser has taken over; false in the server HTML and during hydration. */
+const useMounted = () => useSyncExternalStore(() => () => {}, () => true, () => false);
+
+/** Until the browser can read the stored sidebar state, show a still sidebar-shaped placeholder (its width comes from an inline script in the layout). */
 export function Shell({ children }: { children: ReactNode }) {
+  return useMounted() ? <ShellInner>{children}</ShellInner> : <div aria-hidden className="sb-placeholder fixed inset-y-0 left-0 border-r bg-sidebar" />;
+}
+
+function ShellInner({ children }: { children: ReactNode }) {
   const clock = useClockState();
   const [actionsEl, setActionsEl] = useState<HTMLElement | null>(null);
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(() => !document.cookie.split("; ").includes("sidebar_state=false"));
   const [timeOpen, setTimeOpen] = useState(false);
-
-  // Sidebar state is remembered across reloads (the sidebar writes the cookie; read it back after mount).
-  useEffect(() => {
-    const t = setTimeout(() => {
-      if (document.cookie.split("; ").includes("sidebar_state=false")) setOpen(false);
-    }, 0);
-    return () => clearTimeout(t);
-  }, []);
 
   useEffect(() => {
     if (!timeOpen) return;
@@ -87,8 +87,8 @@ export function Shell({ children }: { children: ReactNode }) {
           title="time travel"
           onClick={() => setTimeOpen((o) => !o)}
           className={cn(
-            "fixed bottom-4 right-4 z-50 flex size-12 items-center justify-center rounded-full border bg-background shadow-md hover:bg-muted",
-            timeOpen && "bg-muted",
+            "fixed bottom-4 right-4 z-50 flex size-12 items-center justify-center rounded-full border bg-background shadow-md hover:bg-hover",
+            timeOpen && "bg-hover",
           )}
         >
           <DeLorean className="w-10" />
@@ -106,12 +106,15 @@ function AppSidebar() {
   const openCount = (inc.data ?? []).filter((i) => i.status === "open" || i.status === "acknowledged").length;
   return (
     <Sidebar collapsible="icon" className="border-r">
-      <SidebarHeader>
-        <Link href={href("/")} className="px-2 py-1 text-sm font-bold tracking-tight group-data-[collapsible=icon]:hidden">
-          funnel-doctor
+      <SidebarHeader className="h-12 justify-center">
+        <Link href={href("/")} className="block overflow-hidden whitespace-nowrap px-2 text-sm font-bold tracking-tight">
+          Funnel Doctor
         </Link>
       </SidebarHeader>
       <SidebarContent>
+        <div className="px-2">
+          <SidebarTrigger className="-ml-0.5" />
+        </div>
         <SidebarMenu className="px-2">
           {NAV.map((n) => {
             const on = n.href === "/" ? pathname === "/" || pathname.startsWith("/events") : pathname.startsWith(n.href);
@@ -187,7 +190,6 @@ function TopBar({ setActionsEl }: { setActionsEl: (el: HTMLElement | null) => vo
 
   return (
     <header className="sticky top-0 z-20 flex h-12 items-center gap-2 bg-background/95 px-3 backdrop-blur sm:px-4">
-      <SidebarTrigger className="-ml-1" />
       <Breadcrumb className="min-w-0">
         <BreadcrumbList className="flex-nowrap text-xs sm:text-sm">
           {items.map((it, n) => (
@@ -209,7 +211,7 @@ function TopBar({ setActionsEl }: { setActionsEl: (el: HTMLElement | null) => vo
           type="button"
           onClick={c.clear}
           title="back to the frontier"
-          className="flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs hover:bg-muted"
+          className="flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs hover:bg-hover"
         >
           as of {c.day} <X className="size-3" />
         </button>

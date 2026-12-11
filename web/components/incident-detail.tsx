@@ -125,7 +125,7 @@ export function IncidentHeader({ i }: { i: S["IncidentDetail"] }) {
 export function IncidentBody({ i }: { i: S["IncidentDetail"] }) {
   const clock = useClock();
   const rows = collapseTimeline(i.timeline ?? []);
-  const row = "px-3.5 py-2 hover:bg-foreground/[0.07]";
+  const row = "px-3.5 py-2 hover:bg-hover";
   const sample = i.sample_items ?? [];
   const deliveries = i.deliveries ?? [];
   return (

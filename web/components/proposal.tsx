@@ -37,7 +37,7 @@ function CutView({ cut }: { cut: S["Cut"] }) {
 function Part({ title, p }: { title: string; p: S["ProposalPart"] | null | undefined }) {
   if (!p) return null;
   return (
-    <div className="px-3.5 py-2.5 text-xs hover:bg-foreground/[0.07]">
+    <div className="px-3.5 py-2.5 text-xs hover:bg-hover">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 leading-none">
         <span className="font-semibold uppercase tracking-wider">{title}</span>
         <span className="text-muted-foreground">{p.owner}</span>
@@ -129,7 +129,7 @@ export function ProposalBox({ proposalId }: { proposalId: string | null | undefi
         <div className="border-t border-border">
           <div className="px-3.5 pb-1 pt-3 text-[10px] uppercase tracking-wide text-muted-foreground">hypotheses</div>
           {p.hypotheses.map((h, n) => (
-            <div key={n} className="px-3.5 py-2 text-xs hover:bg-foreground/[0.07]">
+            <div key={n} className="px-3.5 py-2 text-xs hover:bg-hover">
               <div className="flex items-baseline gap-3">
                 <span className="min-w-0 flex-1 leading-snug">{h.statement}</span>
                 <Verdict v={h.verdict} />

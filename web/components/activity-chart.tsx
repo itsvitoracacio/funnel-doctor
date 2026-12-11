@@ -1,6 +1,7 @@
 "use client";
 
-import { Bar, CartesianGrid, Cell, ComposedChart, Line, ReferenceArea, XAxis, YAxis } from "recharts";
+import { useState } from "react";
+import { Bar, CartesianGrid, Cell, ComposedChart, Line, XAxis, YAxis } from "recharts";
 import { useApi, useClock } from "@/lib/hooks";
 import type { S } from "@/lib/api";
 import { SIM_END, addDays } from "@/lib/time";
@@ -45,43 +46,68 @@ function Tip({ active, payload }: { active?: boolean; payload?: { payload: Row }
   );
 }
 
-/** Daily inputs over the whole window, stacked by verdict. Click a column to filter to that day; click again to clear. */
+const WINDOW_DAYS = 60;
+const KEYS = ["healthy", "in_progress", "failed"] as const;
+
+/** Drawn on a clipped column: a white slash across it and the true total above. */
+function Break({ cx, cy, payload }: { cx?: number; cy?: number; payload?: Row & { clip: number | null } }) {
+  if (cx === undefined || cy === undefined || !payload || payload.clip === null) return <g />;
+  return (
+    <g>
+      <path d={`M${cx - 7} ${cy + 7}L${cx + 7} ${cy + 1}L${cx + 7} ${cy + 5}L${cx - 7} ${cy + 11}Z`} className="fill-background" />
+      <text x={cx} y={cy - 3} textAnchor="middle" fontSize={9} className="fill-foreground">
+        {payload.healthy + payload.in_progress + payload.failed}
+      </text>
+    </g>
+  );
+}
+
+/** The last 60 days up to the as-of day, stacked by verdict. Click a column to filter to that day; click again to clear. */
 export function ActivityChart({ day, onDay }: { day: string; onDay: (d: string | null) => void }) {
   const { asOf, day: asOfDay } = useClock();
   const q = useApi<S["ActivitySeries"]>("/api/events/activity", { as_of: asOf });
+  const [hot, setHot] = useState<(typeof KEYS)[number] | null>(null);
   return (
     <Load q={q} rows={5} empty="no activity" isEmpty={(d) => d.days.length === 0}>
       {(s) => {
-        const data: Row[] = s.days.map((d) => ({ ...d, mark: d.incidents_opened > 0 || d.alerts_sent > 0 ? 0.94 : null }));
-        const last = data[data.length - 1]?.day ?? SIM_END;
+        const end = s.days.some((d) => d.day === asOfDay) ? asOfDay : (s.days[s.days.length - 1]?.day ?? SIM_END);
+        const from = addDays(end, -(WINDOW_DAYS - 1));
+        const win = s.days.filter((d) => d.day >= from && d.day <= end);
+        const totals = win.map((d) => d.healthy + d.in_progress + d.failed).sort((a, b) => a - b);
+        const typical = totals[Math.max(0, Math.floor(totals.length * 0.9) - 1)] ?? 0;
+        const cap = Math.max(10, Math.ceil(typical * 1.25));
+        const data = win.map((d) => {
+          const total = d.healthy + d.in_progress + d.failed;
+          return { ...d, mark: d.incidents_opened > 0 || d.alerts_sent > 0 ? 0.94 : null, clip: total > cap ? cap : null };
+        });
         const select = (d: string | undefined) => d && onDay(d === day ? null : d);
         return (
           <div>
             <div className="mb-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-              {(["healthy", "in_progress", "failed"] as const).map((k) => (
-                <span key={k} className="flex items-center gap-1.5">
+              {KEYS.map((k) => (
+                <span key={k} className="flex cursor-default items-center gap-1.5" onMouseEnter={() => setHot(k)} onMouseLeave={() => setHot(null)}>
                   <span className="inline-block size-2 rounded-[2px]" style={{ background: config[k].color }} />
                   {config[k].label}
                 </span>
               ))}
               <span>▾ incident opened or alerts sent</span>
-              {asOfDay < last && <span>grey = after as-of</span>}
+              <span>last {WINDOW_DAYS} days</span>
             </div>
             <ChartContainer config={config} className="h-40 w-full" role="img" aria-label="daily inputs by verdict">
-              <ComposedChart data={data} margin={{ left: 0, right: 0, top: 4 }} barCategoryGap="12%" onClick={(st) => select(st?.activeLabel as string | undefined)}>
+              <ComposedChart data={data} margin={{ left: 0, right: 0, top: 14 }} barCategoryGap="12%" onClick={(st) => select(st?.activeLabel as string | undefined)}>
                 <CartesianGrid vertical={false} strokeOpacity={0.4} />
                 <XAxis dataKey="day" tickFormatter={(d: string) => d.slice(5)} tickLine={false} axisLine={false} fontSize={10} interval="preserveStartEnd" minTickGap={28} />
-                <YAxis tickLine={false} axisLine={false} width={28} fontSize={10} />
+                <YAxis tickLine={false} axisLine={false} width={28} fontSize={10} domain={[0, cap]} allowDataOverflow />
                 <YAxis yAxisId="m" hide domain={[0, 1]} />
-                {asOfDay < last && <ReferenceArea x1={addDays(asOfDay, 1)} x2={last} fill="var(--muted)" fillOpacity={0.7} ifOverflow="visible" />}
                 <ChartTooltip cursor={{ fill: "var(--muted)", fillOpacity: 0.6 }} content={<Tip />} />
-                {(["healthy", "in_progress", "failed"] as const).map((k) => (
+                {KEYS.map((k) => (
                   <Bar key={k} dataKey={k} stackId="v" fill={`var(--color-${k})`} cursor="pointer" isAnimationActive={false}>
                     {data.map((d) => (
-                      <Cell key={d.day} fillOpacity={day && d.day !== day ? 0.3 : 1} />
+                      <Cell key={d.day} fillOpacity={(hot ? (hot === k ? 1 : 0.12) : 0.5) * (day && d.day !== day ? 0.4 : 1)} />
                     ))}
                   </Bar>
                 ))}
+                <Line dataKey="clip" stroke="none" dot={<Break />} activeDot={false} isAnimationActive={false} legendType="none" tooltipType="none" />
                 <Line yAxisId="m" dataKey="mark" stroke="none" dot={<Marker />} activeDot={false} isAnimationActive={false} legendType="none" tooltipType="none" />
               </ComposedChart>
             </ChartContainer>

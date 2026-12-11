@@ -94,7 +94,7 @@ const VERDICT_COLOR: Record<string, string> = {
 export function Verdict({ v }: { v: string }) {
   const t = G[v]?.[1] ?? v;
   return (
-    <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap leading-none", (v === "failed" || v === "open") && "font-bold")} style={{ color: VERDICT_COLOR[v] }}>
+    <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap leading-none", "")} style={{ color: VERDICT_COLOR[v] }}>
       <span className="size-1.5 rounded-full bg-current" />
       {t}
     </span>

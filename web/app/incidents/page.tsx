@@ -1,14 +1,12 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
 import { useApi, useClock, useQueryState } from "@/lib/hooks";
 import { Button } from "@/components/ui/button";
-import { refresh, type S } from "@/lib/api";
+import { stepLabel, type S } from "@/lib/api";
 import { fmtDt, usd } from "@/lib/time";
 import { Load, Verdict } from "@/components/bits";
 import { SlaText } from "@/components/sla";
 import { IncidentSheet } from "@/components/detail-sheets";
-import { TopActions } from "@/components/shell";
 
 export default function Incidents() {
   const { asOf } = useClock();
@@ -20,12 +18,6 @@ export default function Incidents() {
   const open = (id: string) => qs.set({ incident: id }, { push: true });
   return (
     <>
-      <TopActions>
-        <Button size="sm" variant="outline" onClick={refresh} aria-label="refresh">
-          <RefreshCw className="size-3.5" />
-          <span className="hidden sm:inline">refresh</span>
-        </Button>
-      </TopActions>
       <Load q={q} empty="no incidents at this time" isEmpty={(d) => d.length === 0}>
         {(all) => {
           const byStatus = showResolved ? all : all.filter((i) => i.status !== "resolved" && i.status !== "archived");
@@ -65,12 +57,12 @@ export default function Incidents() {
                         tabIndex={0}
                         onClick={() => open(i.incident_id)}
                         onKeyDown={(k) => k.key === "Enter" && open(i.incident_id)}
-                        className={`cursor-pointer align-middle hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none ${selected === i.incident_id ? "bg-muted" : ""}`}
+                        className={`cursor-pointer align-middle hover:bg-hover focus-visible:bg-hover focus-visible:outline-none ${selected === i.incident_id ? "bg-hover" : ""}`}
                       >
                         <td className="py-3 pr-4">
                           <div className="font-semibold">{i.title}</div>
                           <div className="text-xs text-muted-foreground">
-                            {i.incident_id} · step {i.step}{i.kind === "prevention_breach" && <span className="ml-2 font-semibold text-accent-red">prevention breach</span>}
+                            {i.incident_id} · {stepLabel(i.step)}{i.kind === "prevention_breach" && <span className="ml-2 font-semibold text-accent-red">prevention breach</span>}
                           </div>
                         </td>
                         <td className={`pr-4 ${i.severity === "critical" ? "font-bold" : ""}`}>{i.severity}</td>
