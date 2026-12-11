@@ -60,11 +60,21 @@ export default function System() {
       <Blurb>Whether the API answers, and which environment and version are running.</Blurb>
       <Load q={health} rows={1}>
         {(h) => (
-          <div>
-            <State v={h.ok ? "ok" : "failed"} />
-            {!h.ok && <span className="ml-2 font-bold text-accent-red">the API reports a problem</span>} <Muted>env</Muted> {h.env} <Muted>version</Muted> {h.version}
-            <Expect>expected: ok</Expect>
-          </div>
+          <dl className="space-y-1">
+            <Kv k="API health">
+              <State v={h.ok ? "ok" : "failed"} />
+              {!h.ok && <span className="ml-2 font-bold text-accent-red">the API reports a problem</span>}
+              <Expect>expected ok</Expect>
+            </Kv>
+            <Kv k="Environment">
+              {h.env === "prod" || h.env === "dev" ? h.env : <span className="font-bold text-accent-red">{h.env || "unknown"}</span>}
+              <Expect>expected prod or dev</Expect>
+            </Kv>
+            <Kv k="Version">
+              {/^[0-9a-f]{7,40}$/i.test(h.version ?? "") ? <code>{h.version}</code> : <span className="font-bold text-accent-red">{!h.version || h.version === "unknown" ? "unknown" : h.version}</span>}
+              <Expect>expected a commit id</Expect>
+            </Kv>
+          </dl>
         )}
       </Load>
 
