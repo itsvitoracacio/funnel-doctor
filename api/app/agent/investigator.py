@@ -37,7 +37,7 @@ INVESTIGATE_TIMEOUT_S = 10
 MAX_TOOL_ROUNDS = 1
 MIN_COVERAGE = 0.8  # a check must flag at least this share of the cut's unexplained inputs
 MAX_WORKERS = 4
-SAMPLE_ROWS = 6
+SAMPLE_ROWS = 3
 
 SYSTEM_PROMPT = """You investigate one slice of leads that salespeople never worked, in a B2B marketing-to-sales \
 pipeline (form submission, MQL, routing to an account director, Slack notification, sales activity, status update). \
@@ -46,16 +46,19 @@ A deterministic search found that slice: a cut of one or two feature conditions 
 Ideal outcome: decide whether the slice is a failure someone can prevent, and if so, which check from the catalog \
 would have flagged it.
 
-- hypotheses: two to four, each a concrete statement about why this slice goes unworked, with a verdict: supported, \
-refuted or inconclusive, and the evidence behind it (cite lookups you ran). A slice that is simply leads sales ignores \
-by policy (low fit, existing customers) is not a failure: say so, and mark its hypotheses refuted or inconclusive.
+- hypotheses: two or three, each one sentence on why this slice goes unworked, with a verdict (supported, refuted or \
+inconclusive) and the evidence in one short sentence citing the lookups you ran. A slice that is simply leads sales \
+ignores by policy (low fit, existing customers) is not a failure: say so, and mark its hypotheses refuted or inconclusive.
 - template_id and params_json: the catalog template that would have flagged the slice, with parameter values \
-as a JSON object. Use try_check to test a candidate against the data before you choose; it reports how many inputs \
+as a JSON object. The backtest table shows each check's coverage; use try_check to test other parameters; it reports how many inputs \
 the check flags inside and outside the slice. Leave template_id empty when no template fits.
 - check_name: a short name for the check.
 - prevention: one sentence on what the check watches for.
-- fix_description and fix_request_text: the fix someone outside the system must make, and the message to send to the \
-owning team (who, what is broken, what to change, how many leads are affected: use the number given).
+- fix_description (one sentence) and fix_request_text (under 60 words): the fix someone outside the system must make, \
+and the message to send to the owning team (what is broken, what to change, how many leads are affected: use the \
+number given).
+
+Be brief everywhere: the answer has a 10 second budget.
 
 Rules: every claim comes from the slice, the lookups or the catalog. Do not invent identifiers. Do not state dollar \
 values or deadlines. Request every lookup you need in one step (parallel calls); lookups show data up to the \
@@ -105,7 +108,7 @@ def _catalog_text(templates: dict[str, Any]) -> str:
             {"template_id": tid, "name": t.name, "description": t.description, "params": t.params}
             for tid, t in sorted(templates.items())
         ],
-        indent=1,
+        separators=(",", ":"),
     )
 
 
@@ -133,14 +136,45 @@ def _profile(rows_by_id: dict[str, dict], ids: list[str]) -> dict[str, Any]:
         if n / len(rows) >= 0.9:
             common[k] = {"value": v, "share": round(n / len(rows), 2)}  # type: ignore[dict-item]
     sample = [
-        {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in r.items()}
+        {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in r.items() if v is not None}
         for r in rows[:SAMPLE_ROWS]
     ]
     return {"common_to_the_slice": common, "sample_inputs": sample}
 
 
+def _coverage(
+    templates: dict[str, Any], snapshot, rows: list[dict], scoped: ScopedCut
+) -> list[dict[str, Any]]:
+    """Each catalog check run with its default parameters: how many inputs it flags inside the slice, and outside it
+    among the unworked and among the worked. Only checks that flag something in the slice are listed."""
+    ids = set(scoped.item_ids)
+    unworked = {r["item_id"] for r in rows if r["unworked"] and r["judged"]}
+    worked = {r["item_id"] for r in rows if r["outcome"] == "worked"}
+    out = []
+    for tid, t in sorted(templates.items()):
+        try:
+            flagged = set(_evaluate(t, snapshot, _defaults(t)))
+        except Exception:
+            continue
+        if flagged & ids:
+            out.append(
+                {
+                    "template_id": tid,
+                    "flags_inside_slice": len(flagged & ids),
+                    "slice_size": len(ids),
+                    "flags_outside_slice_unworked": len(flagged & unworked - ids),
+                    "flags_outside_slice_worked": len(flagged & worked),
+                }
+            )
+    return out
+
+
 def _cut_message(
-    scoped: ScopedCut, rows_by_id: dict[str, dict], templates: dict[str, Any], as_of: datetime
+    scoped: ScopedCut,
+    rows_by_id: dict[str, dict],
+    templates: dict[str, Any],
+    as_of: datetime,
+    coverage: list[dict],
 ) -> str:
     c = scoped.cut
     payload = {
@@ -160,9 +194,12 @@ def _cut_message(
     }
     return (
         "Slice (JSON):\n"
-        + json.dumps(payload, indent=1, default=str)
+        + json.dumps(payload, default=str, separators=(",", ":"))
         + "\n\nCatalog of checks (JSON):\n"
         + _catalog_text(templates)
+        + "\n\nBacktest of every check with default parameters over the data so far (JSON; checks that flag nothing "
+        + "in the slice are left out):\n"
+        + json.dumps(coverage, separators=(",", ":"))
     )
 
 
@@ -303,8 +340,8 @@ def _assemble(
     snapshot,
     rows: list[dict],
     trace_url: str | None,
-) -> Proposal:
-    """Check the model's choice against the data and build the draft. No supported hypothesis: nothing to propose."""
+) -> Proposal | None:
+    """Check the model's choice against the data and build the draft. A choice the data does not back: None."""
     cut = scoped.cut
     check = backtest = prevention = None
     if template_id in templates:
@@ -327,6 +364,8 @@ def _assemble(
                 status="proposed",
                 affected_rows=len(flagged),
             )
+    if check is None:
+        return None  # no catalog check covers this slice: nothing to prevent, so nothing to propose
     fix = ProposalPart(
         description=names.get("fix_description")
         or "Fix the cause upstream, then clean up the affected inputs.",
@@ -414,7 +453,14 @@ def _default_llm() -> BaseChatModel:
     from langchain_openai import ChatOpenAI  # noqa: PLC0415
 
     s = get_settings()
-    return ChatOpenAI(model=s.openai_model, api_key=s.openai_api_key, temperature=0, timeout=8, max_retries=0)
+    return ChatOpenAI(
+        model=s.openai_model,
+        api_key=s.openai_api_key,
+        temperature=0,
+        timeout=8,
+        max_retries=0,
+        max_tokens=900,
+    )
 
 
 class LiveInvestigator:
@@ -448,7 +494,11 @@ class LiveInvestigator:
             {
                 "messages": [
                     SystemMessage(SYSTEM_PROMPT),
-                    HumanMessage(_cut_message(scoped, rows_by_id, templates, as_of)),
+                    HumanMessage(
+                        _cut_message(
+                            scoped, rows_by_id, templates, as_of, _coverage(templates, snapshot, rows, scoped)
+                        )
+                    ),
                 ],
                 "rounds": 0,
                 "out": None,

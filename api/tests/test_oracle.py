@@ -66,3 +66,25 @@ def test_replay_finds_the_three_causes_with_the_real_catalog(conn):
     g = grade(recs, load_snapshot(conn, END))
     print(g.as_dict())
     _check_grade(g, None)
+
+
+def test_replay_retries_a_slice_whose_investigation_failed(conn):
+    from app.agent import investigator as inv
+    from app.agent.oracle import MAX_TRIES
+
+    calls: list[str] = []
+
+    def flaky(conn_, snap, res, as_of, **kw):
+        out = []
+        for s in res.cuts:
+            key = inv.cut_key(s.cut)
+            calls.append(key)
+            if calls.count(key) < MAX_TRIES:
+                out.append(inv.unscoped_proposal(1, s.cut, as_of))  # what a model timeout gives
+        return out
+
+    recs = replay(
+        conn, START, datetime(2026, 7, 1, tzinfo=UTC), catalog=GENERIC_CATALOG, investigate_fn=flaky
+    )
+    assert recs == [] or all(r.proposal.scoped is False for r in recs)
+    assert max(calls.count(k) for k in set(calls)) == MAX_TRIES  # tried again, then gave up

@@ -144,14 +144,13 @@ def test_live_graph_runs_lookups_then_builds_the_proposal(world):
     assert p.hypotheses[1].verdict == "refuted"
 
 
-def test_a_check_that_misses_the_cut_is_dropped_but_the_fix_stays(world):
-    p, _ = _live(world, template_id="never_matches")
-    assert p.scoped and p.check is None and p.backtest is None and p.prevention is None
-    assert p.fix is not None
+def test_a_check_that_misses_the_cut_means_no_proposal(world):
+    assert _live(world, template_id="never_matches")[0] is None
+    assert _live(world, template_id="")[0] is None
 
 
 def test_unknown_template_and_bad_params_do_not_crash(world):
-    assert _live(world, template_id="made_up")[0].check is None
+    assert _live(world, template_id="made_up")[0] is None
     p, _ = _live(world, params_json="not json")
     assert p.check.params == {}
     p, _ = _live(world, params_json='{"channel": "#mql-emea", "bogus": 1}')

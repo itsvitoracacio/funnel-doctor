@@ -22,6 +22,7 @@ from app.schemas import Proposal
 # Failures of these steps explain an input from day one. `mql_created` is left out on purpose: the catalog has a
 # "submission without MQL" template, so a missing MQL is something the loop must be able to learn about.
 BASELINE_STEPS = ("capture",)
+MAX_TRIES = 3  # a slice whose investigation failed is retried on the next ticks, this many times in all
 MATCH_RECALL = 0.8  # a proposal finds a cause when its scope holds this share of the cause's items
 BELONGS_PRECISION = 0.5  # a proposal belongs to a cause when this share of its scope is that cause's items
 
@@ -88,6 +89,7 @@ def replay(
     templates = _catalog(catalog)
     active: list[tuple[str, dict]] = []  # approved checks: (template_id, params)
     seen: set[str] = set()
+    tries: dict[str, int] = {}
     out: list[Record] = []
     day = _eod(start.astimezone(UTC))
     n = 1
@@ -119,7 +121,14 @@ def replay(
             )
             n += len(fresh)
             for p in proposals:
-                s: ScopedCut | None = by_cut.get(cut_key(p.scope)) if p.scope else None
+                key = cut_key(p.scope) if p.scope else ""
+                s: ScopedCut | None = by_cut.get(key)
+                if not p.scoped and tries.get(key, 0) < MAX_TRIES - 1:
+                    tries[key] = (
+                        tries.get(key, 0) + 1
+                    )  # a model failure or timeout: look at this slice again next tick
+                    seen.discard(key)
+                    continue
                 out.append(Record(p, day, set(s.item_ids) if s else set()))
                 if p.check is not None:
                     active.append((p.check.template, dict(p.check.params)))
