@@ -42,8 +42,9 @@ export function SlaText({ i }: { i: S["IncidentSummary"] }) {
   const n = nextSla(i, now);
   if (!n) return <span className="text-muted-foreground">–</span>;
   return (
-    <span className={n.state === "breached" ? "text-accent-red" : "text-muted-foreground"}>
-      {n.step} · {n.note}
-    </span>
+    <div>
+      <div>{n.step}</div>
+      <div className={`text-xs ${n.state === "breached" ? "text-accent-red" : "text-muted-foreground"}`}>{n.note}</div>
+    </div>
   );
 }
