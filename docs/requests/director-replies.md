@@ -225,3 +225,24 @@ The oracle grade replays to 2026-10-09; re-run it after S2 merges and report rec
 ### Round 9b (S2 only), PR within 20 minutes
 
 Vitor chose option A. Generic incidents open only for steps that break the system: `capture`, `mql_created`, `routed`, `notified`. Findings at `sales_activity` (and `status_updated`, already excluded) never open or join a generic incident; those rows stay `unworked` in Monitor and in the counts. Keep the 28-day opening window, attach-at-any-rate, `prevention_breach` and the three known-cause incidents as they are. Expected at 2026-10-08 in seeded mode: 6 incidents, in opening order: queue (2026-05-19), list import (2026-05-19), queue (July), 1a, 3a, 2b. Update SPEC section 3 (the sentence on the generic rule), the affected tests, and report the before and after table in `docs/requests/s2-round-9-report.md`. Tell S5 when merged so the scratch run is repeated (expect 6 incidents in seeded mode, 6 in learning mode).
+
+## Round 10: last small changes (hard cut 05:45; do items 6, 3 and 5 first, the rest only if time remains and CI is green)
+
+### S4 (UI), small PRs, merge-ready by 05:30
+
+1. Monitor chart: the legend (colored layers) sits above the chart. Hovering a legend item keeps it bright and dims the rest (as today).
+2. Row panel: label column on the left, value column on the right. A value read from another table (account, owner, form, MQL) is styled apart from the row's own values (muted label with the source table, for example "account.name"), so lookups never blend into plain values. Show every field the trace holds, including contact id matched to account, with a dash for missing values; list in the report any field the API does not return so S2 can add it.
+3. Incident panel: remove the "Entity" line.
+4. System page: next to each value show what is expected ("API health: expected ok", "Environment: expected prod or dev", "Version: expected a commit id"); when the version is unknown, show "unknown" in the failing style with the expected line.
+5. Time bar: two groups separated by a vertical divider. As-of group: previous Monday, previous day, date, next day, next Monday. Frontier group: the same five controls. Moving the frontier forward runs the advance confirmation as today; moving it back is not allowed and stays disabled.
+6. Password managers: the search and filter inputs on Monitor and Incidents must not look like email fields. Use `type="search"`, `autoComplete="off"`, a neutral `name`, and the attributes `data-1p-ignore`, `data-lpignore="true"`, `data-bwignore="true"`, `data-form-type="other"`. Capture the inputs' attributes in the report.
+7. Report in `docs/requests/s4-round-10-report.md`: each item done, partial or skipped.
+
+### S2 (API), by 05:20
+
+1. `docs/error-messages.md`: every reason text a row step or a check can produce (all `reason` and detail strings in `pipeline/trace.py`, the rules, the alert text and the diagnosis fallbacks), grouped by step, one line each, with the condition that triggers it. Vitor will rewrite them; do not change any text.
+2. Return any field S4 lists as missing from the row detail (`EventDetail`) if it is a small addition; otherwise say so in the report. Do not edit `schemas.py`; ask the director.
+3. Confirm in the report: a finding that arrives after a person resolved an incident opens a `prevention_breach` incident and sends an alert on that day (already built in round 9).
+
+### Not in this round
+The "agentic owner" and "generic solution text" request and the left-nav fade effect are unclear; the director will ask Vitor after the presentation.
