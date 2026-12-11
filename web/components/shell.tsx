@@ -77,7 +77,7 @@ function ShellInner({ children }: { children: ReactNode }) {
           </SidebarInset>
         </SidebarProvider>
         {timeOpen && (
-          <div className="fixed inset-x-0 bottom-16 z-40 mx-auto w-fit max-w-[calc(100vw-1.5rem)] rounded-lg border bg-background p-3 shadow-lg sm:bottom-4">
+          <div className="fixed inset-x-0 bottom-16 z-40 mx-auto w-fit max-w-[calc(100vw-1.5rem)] rounded-none border bg-background p-3 shadow-lg sm:bottom-4">
             <TimeBar />
           </div>
         )}
