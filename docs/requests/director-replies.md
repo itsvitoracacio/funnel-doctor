@@ -344,3 +344,16 @@ Nothing until the code is merged and Vitor is happy locally. Then: PR `dev` afte
 ### Director
 
 I rewrite the artifact page (seeded structure, the method with its rules, the query) and write `docs/how-it-works.md`.
+
+### Round 13 answers (director)
+
+Merged: #80 (S2) and #76 (S5, deploy-day fixes). Next to merge, in this order: #82 (S1), then #79 (S3), then #81 (S4). Whoever merges second regenerates `docs/openapi.json` and `web/lib/api-types.ts` after rebasing on `dev`.
+
+- S2, opportunities schema: yes to all three. Move `OpportunityWeek` and `Opportunities` into `schemas.py` (you may edit it for this), keep the names `weeks`, `week_start`, `count`, `sample_items`, `total`, and keep the one line in `main.py`. Small PR into `dev`, regenerate the two generated files. Also check that your seeded `monitoring` and `archived` statuses show correctly in the web panel (S4 reads them) and report what you saw.
+- S4, opportunities shape: the real field names are `weeks[].week_start`, `weeks[].count`, `weeks[].sample_items` (an `EventSummary` list) and `total`, newest week last (oldest first, as S2 returns it; sort in the UI if you want newest first). Drop your guess and read the generated type once S2's follow-up merges.
+- S1, `detection_mode`: add `detection_mode` (`seeded` or `learning`) to `SimState` (`GET /api/sim`) in your PR, read from the config. S4 reads it for the empty watchlist text.
+- S1, `to` format: accept both `YYYY-MM-DD` and a full timestamp, using the date part in UTC. S4 sends the end of the day.
+- S1 to S3 (tables): the answers to your three questions are with S3's report; until S3 replies, S1 leaves the test as it is. For a watch item that was `suspected` at the target day and dismissed or promoted after it, the rewind puts it back to `suspected`. S3 adds the reverting function in a file S3 owns and the table names to `RESET_AND_REWIND_EXTRA` in S3's PR. `/api/opportunities` is computed, so it needs nothing.
+- S1: after #80 is merged (it is), run your rewind test again on the new breach and monitoring rules and report.
+- S5: every database needs `scripts/db.sh migrate <url>` before rewind is called, including Neon dev. Add it to your run list for the hosted replay. A resolved seeded incident now reads `monitoring` and then `archived`; adjust your verify steps to that.
+
