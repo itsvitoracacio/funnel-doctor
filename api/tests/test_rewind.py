@@ -1,0 +1,265 @@
+"""POST /api/sim/rewind: the frontier goes back and everything derived after it goes with it.
+
+Uses the real detection engine over the local database (wipes derived tables). The standard of proof is a fresh
+pass: rewinding from day B to day A must leave exactly what advancing from the start to A leaves."""
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from s1_db import clock_conn, conn, utc  # noqa: F401
+
+from app import sim
+from app.config import get_settings
+from app.main import app
+
+client = TestClient(app)
+
+SOURCE_TABLES = set(
+    re.findall(r"CREATE TABLE (\w+)", (Path(__file__).parents[2] / "db/schema.sql").read_text())
+)
+KNOWN_APP_TABLES = {
+    "sim_state",
+    "heartbeats",
+    "incidents",
+    "incident_findings",
+    "incident_events",
+    "incident_revisions",
+    "diagnoses",
+    "alert_deliveries",
+    "proposals",
+    "checks",
+}
+
+
+def _rows(db, sql: str) -> list[dict]:
+    return json.loads(json.dumps([dict(r) for r in db.execute(sql).fetchall()], default=str))
+
+
+def dump(db) -> dict:
+    """Everything the engine wrote, in a form two passes can be compared on (wall-clock columns left out)."""
+    return {
+        "incidents": _rows(
+            db,
+            "SELECT incident_id, cause_id, entity_key, group_key, step, title, severity, opened_at, acknowledged_at, "
+            "acknowledged_by, resolved_at, resolved_by, resolution_kind, monitoring_until, sla_ack_hours, "
+            "sla_resolve_hours, kind, check_id FROM incidents ORDER BY incident_id",
+        ),
+        "findings": _rows(
+            db,
+            "SELECT incident_id, item_id, item_type, found_at, value_usd FROM incident_findings ORDER BY 1, 2",
+        ),
+        "events": _rows(
+            db,
+            "SELECT incident_id, at, kind, detail FROM incident_events ORDER BY incident_id, at, kind, detail::text",
+        ),
+        "diagnoses": _rows(db, "SELECT incident_id, context_hash, source FROM diagnoses ORDER BY 1, 2"),
+        "deliveries": _rows(
+            db,
+            "SELECT incident_id, kind, channel, virtual_at, status FROM alert_deliveries ORDER BY 1, 2, 3, 4",
+        ),
+        "proposals": _rows(
+            db,
+            "SELECT proposal_id, incident_id, created_at, status, decided_by, decided_at, reject_reason, body "
+            "FROM proposals ORDER BY 1",
+        ),
+        "checks": _rows(
+            db,
+            "SELECT check_id, name, template, params, status, active_from, proposal_id, created_at FROM checks ORDER BY 1",
+        ),
+    }
+
+
+def fresh_pass(db, day: str, **kw) -> dict:
+    sim.reset(db)
+    sim.advance(db, utc(f"{day}T23:59:59Z"), deliver=False, **kw)
+    return dump(db)
+
+
+def test_advance_rewind_advance_gives_the_same_run(clock_conn):  # noqa: F811
+    """The brief's test: to a day, back three days, forward again: same incident ids, counts and diagnosis keys."""
+    sim.advance(clock_conn, utc("2026-08-20T23:59:59Z"), deliver=False)
+    first = dump(clock_conn)
+    assert first["incidents"], "the run opens incidents by 08-20"
+    st = sim.rewind(clock_conn, utc("2026-08-17T00:00:00Z"))
+    assert st.frontier == utc("2026-08-17T23:59:59Z")
+    assert all(i["opened_at"] <= "2026-08-17 23:59:59+00:00" for i in dump(clock_conn)["incidents"])
+    sim.advance(clock_conn, utc("2026-08-20T23:59:59Z"), deliver=False)
+    again = dump(clock_conn)
+    assert [i["incident_id"] for i in again["incidents"]] == [i["incident_id"] for i in first["incidents"]]
+    assert again["findings"] == first["findings"]
+    assert again["diagnoses"] == first["diagnoses"]
+    assert again["deliveries"] == first["deliveries"]
+    assert again == first
+
+
+def test_rewind_leaves_what_a_fresh_pass_leaves(clock_conn):  # noqa: F811
+    """Group members, titles and findings attached late are put back, not just rows opened late: 1a opens on 08-07
+    with one form and gains the second form on 08-11."""
+    sim.advance(clock_conn, utc("2026-09-03T23:59:59Z"), deliver=False)
+    sim.rewind(clock_conn, utc("2026-08-20T00:00:00Z"))
+    sim.rewind(clock_conn, utc("2026-08-07T00:00:00Z"))  # a rewind of a rewind
+    rewound = dump(clock_conn)
+    assert any(i["cause_id"] == "1a" for i in rewound["incidents"])
+    assert rewound == fresh_pass(clock_conn, "2026-08-07")
+
+
+def test_rewind_to_the_day_before_any_incident_empties_the_derived_tables(clock_conn):  # noqa: F811
+    sim.advance(clock_conn, utc("2026-08-12T23:59:59Z"), deliver=False)
+    st = sim.rewind(clock_conn, utc("2026-04-03T00:00:00Z"))
+    assert st.frontier == utc("2026-04-03T23:59:59Z")
+    d = dump(clock_conn)
+    assert d == fresh_pass(clock_conn, "2026-04-03")
+
+
+def test_rewound_days_send_their_alerts_again(clock_conn):  # noqa: F811
+    sim.advance(clock_conn, utc("2026-08-12T23:59:59Z"), deliver=False)
+    q = "SELECT count(*) n FROM alert_deliveries WHERE virtual_at <= %s"
+    kept = clock_conn.execute(q, (utc("2026-08-01T23:59:59Z"),)).fetchone()["n"]
+    total = clock_conn.execute("SELECT count(*) n FROM alert_deliveries").fetchone()["n"]
+    assert 0 < kept < total, "alerts go out before and after 08-01"
+    sim.rewind(clock_conn, utc("2026-08-01T00:00:00Z"))
+    assert clock_conn.execute("SELECT count(*) n FROM alert_deliveries").fetchone()["n"] == kept
+    _, c = sim.advance(clock_conn, utc("2026-08-12T23:59:59Z"), deliver=False)
+    assert c.ticks_run == 11
+    assert clock_conn.execute("SELECT count(*) n FROM alert_deliveries").fetchone()["n"] == total
+
+
+def test_refuses_a_day_at_or_after_the_frontier(clock_conn):  # noqa: F811
+    sim.advance(clock_conn, utc("2026-04-05T23:59:59Z"), deliver=False)
+    for day in ("2026-04-05", "2026-04-06", "2026-09-01"):
+        with pytest.raises(sim.RewindError) as e:
+            sim.rewind(clock_conn, utc(f"{day}T00:00:00Z"))
+        assert e.value.status == 409
+    assert sim.get_state(clock_conn).frontier == utc("2026-04-05T23:59:59Z"), "a refusal changes nothing"
+
+
+def test_refuses_a_day_before_the_replay_starts(clock_conn):  # noqa: F811
+    sim.advance(clock_conn, utc("2026-04-05T23:59:59Z"), deliver=False)
+    with pytest.raises(sim.RewindError) as e:
+        sim.rewind(clock_conn, utc("2026-03-31T00:00:00Z"))
+    assert e.value.status == 422
+
+
+def test_a_person_s_acknowledge_and_resolve_after_the_day_are_undone(clock_conn):  # noqa: F811
+    sim.advance(clock_conn, utc("2026-08-20T23:59:59Z"), deliver=False)
+    iid = clock_conn.execute("SELECT incident_id FROM incidents ORDER BY opened_at LIMIT 1").fetchone()[
+        "incident_id"
+    ]
+    opened = clock_conn.execute("SELECT opened_at FROM incidents WHERE incident_id = %s", (iid,)).fetchone()[
+        "opened_at"
+    ]
+    clock_conn.execute(
+        "UPDATE incidents SET acknowledged_at = '2026-08-19T10:00Z', acknowledged_by = 'Vitor', "
+        "resolved_at = '2026-08-19T12:00Z', resolved_by = 'Vitor', resolution_kind = 'manual', "
+        "monitoring_until = '2026-09-18T12:00Z' WHERE incident_id = %s",
+        (iid,),
+    )
+    clock_conn.commit()
+    sim.rewind(clock_conn, utc("2026-08-18T00:00:00Z"))
+    r = clock_conn.execute("SELECT * FROM incidents WHERE incident_id = %s", (iid,)).fetchone()
+    assert r["opened_at"] == opened
+    assert (r["acknowledged_at"], r["acknowledged_by"]) == (None, None)
+    assert (r["resolved_at"], r["resolved_by"], r["resolution_kind"], r["monitoring_until"]) == (None,) * 4
+
+
+def test_an_acknowledge_before_the_day_stays(clock_conn):  # noqa: F811
+    sim.advance(clock_conn, utc("2026-08-20T23:59:59Z"), deliver=False)
+    iid = clock_conn.execute("SELECT incident_id FROM incidents ORDER BY opened_at LIMIT 1").fetchone()[
+        "incident_id"
+    ]
+    clock_conn.execute(
+        "UPDATE incidents SET acknowledged_at = '2026-08-17T09:00Z', acknowledged_by = 'Vitor' WHERE incident_id = %s",
+        (iid,),
+    )
+    clock_conn.commit()
+    sim.rewind(clock_conn, utc("2026-08-18T00:00:00Z"))
+    r = clock_conn.execute(
+        "SELECT acknowledged_at, acknowledged_by FROM incidents WHERE incident_id = %s", (iid,)
+    ).fetchone()
+    assert r["acknowledged_by"] == "Vitor" and r["acknowledged_at"] == utc("2026-08-17T09:00:00Z")
+
+
+@pytest.fixture
+def learning(monkeypatch):
+    monkeypatch.setenv("DETECTION_MODE", "learning")
+    monkeypatch.setenv("AGENT_MODE", "stub")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def test_proposals_and_checks_follow_the_rewind(clock_conn, learning):  # noqa: F811
+    """Learning mode: proposals made after the day are erased with their checks; a proposal made before it but decided
+    after it is undecided again and its check is back to `proposed`."""
+    from app.learning import loop
+
+    sim.advance(clock_conn, utc("2026-08-12T23:59:59Z"), deliver=False)
+    before = dump(clock_conn)
+    assert before["proposals"], "learning mode proposes by 08-12"
+    pid = before["proposals"][0]["proposal_id"]
+    sim.advance(clock_conn, utc("2026-08-20T23:59:59Z"), deliver=False)
+    assert len(dump(clock_conn)["proposals"]) >= len(before["proposals"])
+    loop.approve(clock_conn, pid, "Vitor", utc("2026-08-15T10:00:00Z"))
+    clock_conn.commit()
+    approved = [p for p in dump(clock_conn)["proposals"] if p["proposal_id"] == pid][0]
+    assert approved["status"] == "approved"
+
+    sim.rewind(clock_conn, utc("2026-08-12T00:00:00Z"))
+    assert dump(clock_conn) == fresh_pass(clock_conn, "2026-08-12")
+
+
+def test_a_rejection_after_the_day_is_undone_and_its_check_is_back(clock_conn, learning):  # noqa: F811
+    from app.learning import loop
+
+    sim.advance(clock_conn, utc("2026-08-12T23:59:59Z"), deliver=False)
+    pid = next(p["proposal_id"] for p in dump(clock_conn)["proposals"] if p["body"].get("check"))
+    sim.advance(clock_conn, utc("2026-08-16T23:59:59Z"), deliver=False)
+    loop.reject(clock_conn, pid, "Vitor", "not the cause", utc("2026-08-14T10:00:00Z"))
+    clock_conn.commit()
+    assert [c["status"] for c in dump(clock_conn)["checks"] if c["proposal_id"] == pid] == ["retired"]
+    sim.rewind(clock_conn, utc("2026-08-12T00:00:00Z"))
+    assert dump(clock_conn) == fresh_pass(clock_conn, "2026-08-12")
+
+
+def test_a_decision_before_the_day_survives_the_rewind(clock_conn, learning):  # noqa: F811
+    from app.learning import loop
+
+    sim.advance(clock_conn, utc("2026-08-12T23:59:59Z"), deliver=False)
+    pid = dump(clock_conn)["proposals"][0]["proposal_id"]
+    loop.approve(clock_conn, pid, "Vitor", utc("2026-08-13T10:00:00Z"))
+    clock_conn.commit()
+    sim.advance(clock_conn, utc("2026-08-20T23:59:59Z"), deliver=False)
+    sim.rewind(clock_conn, utc("2026-08-14T00:00:00Z"))
+    p = [p for p in dump(clock_conn)["proposals"] if p["proposal_id"] == pid][0]
+    assert p["status"] == "approved"
+    c = [c for c in dump(clock_conn)["checks"] if c["proposal_id"] == pid]
+    assert all(x["status"] == "active" and x["active_from"] for x in c if x["status"] != "proposed") or not c
+
+
+def test_the_endpoint(clock_conn):  # noqa: F811
+    sim.advance(clock_conn, utc("2026-04-10T23:59:59Z"), deliver=False)
+    r = client.post("/api/sim/rewind", json={"to": "2026-04-06"})
+    assert r.status_code == 200, r.text
+    assert r.json()["frontier"].startswith("2026-04-06T23:59:59")
+    assert client.get("/api/sim").json()["frontier"].startswith("2026-04-06T23:59:59")
+    r = client.post("/api/sim/rewind", json={"to": "2026-04-06"})
+    assert r.status_code == 409 and "frontier" in r.json()["detail"]
+    assert client.post("/api/sim/rewind", json={"to": "2026-03-01"}).status_code == 422
+    assert client.post("/api/sim/rewind", json={}).status_code == 422
+
+
+def test_rewind_knows_every_derived_table(conn):  # noqa: F811
+    """A table S3 or S2 adds for derived state must be taught to rewind, or the clock would keep rows from a future
+    that never happened. Add it to `RESET_AND_REWIND_EXTRA` (and to KNOWN_APP_TABLES) when this fails."""
+    tables = {
+        r["table_name"]
+        for r in conn.execute(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
+        ).fetchall()
+    }
+    extra = {t for t, _ in sim.clock.RESET_AND_REWIND_EXTRA}
+    unknown = tables - SOURCE_TABLES - KNOWN_APP_TABLES - extra
+    assert not unknown, f"tables the rewind does not know about: {sorted(unknown)}"
