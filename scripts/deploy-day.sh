@@ -17,7 +17,7 @@
 #   REHEARSE_DB=<url>    db and backfill use this local Postgres instead of Neon (APP_ENV=local, stub agent)
 #   CONFIRM_PROD=yes     required for every step that writes to prod
 #   DETECTION_MODE       passed to the local API during backfill (default: whatever `detection` set, else seeded)
-#   BACKFILL_TO          end of the backfill (default: dev 2026-10-01T00:00:00Z, prod 2026-08-06T00:00:00Z = demo start)
+#   BACKFILL_TO          end of the backfill (default: dev 2026-10-09T00:00:00Z, prod 2026-08-06T00:00:00Z = demo start)
 #   AGENT_MODE           agent during backfill (default live; stub when REHEARSE_DB is set)
 #   AUTO_APPROVE=1       send auto_approve=true with the advance (learning mode replay)
 set -euo pipefail
@@ -123,7 +123,7 @@ deploy)
 
 backfill)
   env_arg "$arg"; prod_gate "$arg"; url="$(db_url "$arg")"; [ -n "$url" ] || die "no database url for $arg"
-  to="${BACKFILL_TO:-$([ "$arg" = prod ] && echo 2026-08-06T00:00:00Z || echo 2026-10-01T00:00:00Z)}"
+  to="${BACKFILL_TO:-$([ "$arg" = prod ] && echo 2026-08-06T00:00:00Z || echo 2026-10-09T00:00:00Z)}"
   if [ "$DRY_RUN" = 1 ] && [ -z "${REHEARSE_DB:-}" ]; then
     say "  would run: local API on Neon $arg (APP_ENV=$arg, DELIVERY_MODE=dry_run), POST /api/sim/reset, one POST /api/sim/advance to $to with deliver=false"; exit 0
   fi
