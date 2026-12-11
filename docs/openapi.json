@@ -199,6 +199,47 @@
         }
       }
     },
+    "/api/sim/rewind": {
+      "post": {
+        "tags": [
+          "sim"
+        ],
+        "summary": "Rewind",
+        "operationId": "rewind_api_sim_rewind_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewindRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/events": {
       "get": {
         "tags": [
@@ -3544,6 +3585,21 @@
         "title": "ProposalPart",
         "description": "Prevention or fix. `internal` parts are applied by the system on approve; `external` ones wait for a person."
       },
+      "RewindRequest": {
+        "properties": {
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "title": "To",
+            "description": "A date (YYYY-MM-DD) or a full timestamp; the UTC date part is the day to go back to. The frontier lands on 23:59:59 UTC of that day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "to"
+        ],
+        "title": "RewindRequest"
+      },
       "SimState": {
         "properties": {
           "sim_start": {
@@ -3565,6 +3621,16 @@
           "tick_seconds": {
             "type": "integer",
             "title": "Tick Seconds"
+          },
+          "detection_mode": {
+            "type": "string",
+            "enum": [
+              "seeded",
+              "learning"
+            ],
+            "title": "Detection Mode",
+            "description": "How incidents are found: the seeded rules, or the learning loop (SPEC 12)",
+            "default": "seeded"
           }
         },
         "type": "object",

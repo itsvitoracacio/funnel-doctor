@@ -45,6 +45,10 @@ class SimState(BaseModel):
     sim_end: datetime
     frontier: datetime = Field(description="Furthest virtual time processed. Alerts go out only up to here.")
     tick_seconds: int
+    detection_mode: Literal["seeded", "learning"] = Field(
+        default="seeded",
+        description="How incidents are found: the seeded rules, or the learning loop (SPEC 12)",
+    )
 
 
 # ---------- events ----------
