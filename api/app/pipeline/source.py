@@ -2,7 +2,9 @@
 
 Loads everything needed to evaluate every input as of one virtual moment, following `app/asof.py`:
 event rows are visible only when their timestamp is <= as_of; "today" columns (status_today, current_owner,
-accounts.ad_owner, team.active, contacts.lifecycle_stage) are never read.
+accounts.ad_owner, team.active, contacts.lifecycle_stage) never decide a step. Three are read for display only,
+in the row's lookups: status_today (today's value), and the account owner as of as_of and as of the MQL date,
+rebuilt from accounts.ad_owner with later territory changes undone.
 
 When Session 1's as-of helpers (`app/data/`) merge, swap the queries here and keep `Snapshot` as it is.
 """
@@ -32,6 +34,7 @@ class Mql:
     submission_id: str | None
     source: str
     priority: str
+    status_today: str | None = None  # display only
 
 
 @dataclass(frozen=True)
@@ -99,6 +102,9 @@ class Item:
     form_id: str | None
     form_name: str | None
     mql: Mql | None
+    first_name: str | None = None  # display only
+    last_name: str | None = None
+    source: str | None = None  # form_submissions.source; None for a list import
 
     @property
     def priority(self) -> str:
@@ -126,6 +132,19 @@ class Snapshot:
     _outage: dict[str, dict] | None = None
     _freemail_stop: tuple[datetime | None] | None = None
     _traces: dict | None = None
+    owner_now: dict[str, str | None] = field(
+        default_factory=dict
+    )  # account_id -> AD as of as_of (display only)
+
+    def owner_on(self, account_id: str | None, day: date) -> str | None:
+        """The account's AD on `day`: the owner as of as_of with every territory change after `day` undone."""
+        if account_id is None:
+            return None
+        owner = self.owner_now.get(account_id)
+        for c in sorted(self.changes.get(account_id, []), key=lambda c: c.effective, reverse=True):
+            if c.effective > day:
+                owner = c.old_ad
+        return owner
 
     def __post_init__(self) -> None:
         self.by_id = {i.item_id: i for i in self.items}
@@ -210,8 +229,8 @@ def load_snapshot(conn: psycopg.Connection, as_of: datetime) -> Snapshot:
     q = conn.execute
 
     subs = q(
-        """SELECT f.submission_id, f.contact_id, f."timestamp" AS ts, f.form_id, f.form_name,
-                  c.email, c.account_id, a.account_name, a.fit_tier, a.customer_status
+        """SELECT f.submission_id, f.contact_id, f."timestamp" AS ts, f.form_id, f.form_name, f.source,
+                  c.first_name, c.last_name, c.email, c.account_id, a.account_name, a.fit_tier, a.customer_status
            FROM form_submissions f
            JOIN contacts c ON c.contact_id = f.contact_id
            LEFT JOIN accounts a ON a.account_id = c.account_id
@@ -220,7 +239,8 @@ def load_snapshot(conn: psycopg.Connection, as_of: datetime) -> Snapshot:
     ).fetchall()
     mqls = q(
         """SELECT e.mql_id, e.contact_id, e.mql_timestamp AS ts, e.trigger_form_id, e.trigger_submission_id,
-                  e.source, e.priority, c.email, c.account_id, a.account_name, a.fit_tier, a.customer_status
+                  e.source, e.priority, e.status_today,
+                  c.first_name, c.last_name, c.email, c.account_id, a.account_name, a.fit_tier, a.customer_status
            FROM mql_events e
            JOIN contacts c ON c.contact_id = e.contact_id
            LEFT JOIN accounts a ON a.account_id = c.account_id
@@ -240,6 +260,7 @@ def load_snapshot(conn: psycopg.Connection, as_of: datetime) -> Snapshot:
             r["trigger_submission_id"],
             r["source"],
             r["priority"],
+            r["status_today"],
         )
         if m.form_id:
             mql_ts_by_form.setdefault(m.form_id, []).append(m.ts)
@@ -266,6 +287,9 @@ def load_snapshot(conn: psycopg.Connection, as_of: datetime) -> Snapshot:
                 r["form_id"],
                 r["form_name"],
                 mql_by_sub.get(r["submission_id"]),
+                r["first_name"],
+                r["last_name"],
+                r["source"],
             )
         )
     for m, r in imports:
@@ -283,6 +307,8 @@ def load_snapshot(conn: psycopg.Connection, as_of: datetime) -> Snapshot:
                 None,
                 "List import",
                 m,
+                r["first_name"],
+                r["last_name"],
             )
         )
     items.sort(key=lambda i: (i.ts, i.item_id))
@@ -329,6 +355,13 @@ def load_snapshot(conn: psycopg.Connection, as_of: datetime) -> Snapshot:
         changes.setdefault(r["account_id"], []).append(
             Change(r["account_id"], r["old_ad"], r["new_ad"], r["effective_date"])
         )
+    # The owner at as_of: today's ad_owner with every change effective after as_of undone (newest first).
+    owner_now = {r["account_id"]: r["ad_owner"] for r in q("SELECT account_id, ad_owner FROM accounts")}
+    for r in q(
+        "SELECT account_id, old_ad FROM territory_changes WHERE effective_date > %s ORDER BY effective_date DESC",
+        (as_of.date(),),
+    ):
+        owner_now[r["account_id"]] = r["old_ad"]
     changelog = [
         {"date": r["date"].isoformat(), "owner": r["owner"], "change": r["change"]}
         for r in q(
@@ -364,4 +397,5 @@ def load_snapshot(conn: psycopg.Connection, as_of: datetime) -> Snapshot:
         mql_ts_by_form,
         mode=get_settings().detection_mode,
         checks=checks,
+        owner_now=owner_now,
     )
