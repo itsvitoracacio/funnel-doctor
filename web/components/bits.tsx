@@ -200,3 +200,27 @@ export function Box({ title, right, flush, children }: { title: string; right?: 
     </section>
   );
 }
+
+export type KvRow = { label: string; value: React.ReactNode; from?: string };
+
+/** Two columns: label on the left, value on the right. A row with `from` was read from another table: its label and value are muted and the source (table.column) sits under the label. An empty value is a dash. */
+export function KeyValues({ rows }: { rows: KvRow[] }) {
+  return (
+    <dl className="grid grid-cols-[11rem_minmax(0,1fr)] gap-x-6 gap-y-2.5 text-xs">
+      {rows.map((r) => {
+        const empty = r.value == null || r.value === "";
+        return (
+          <div key={r.label} className="contents">
+            <dt className={r.from ? "text-muted-foreground" : "font-semibold"}>
+              {r.label}
+              {r.from && <div className="mt-0.5 font-mono text-[10px] font-normal leading-none">{r.from}</div>}
+            </dt>
+            <dd className={cn("min-w-0 break-words", (r.from || empty) && "text-muted-foreground")} title={empty ? "value not returned by the API" : undefined}>
+              {empty ? "–" : r.value}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
