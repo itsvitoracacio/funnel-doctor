@@ -271,3 +271,7 @@ No contract change. S4's panel already reads these from the lookup result rows i
 4. `assigned_by` from routing_log; when the routing lookup is empty, say so in the lookup instead of omitting it.
 
 Add a test for each field. Report in `docs/requests/s2-round-11-report.md`. PR into `dev`, merge-ready when CI is green.
+
+## Round 11c (S4 only): contact names in the row panel
+
+S2's PR #66 is merged. The `mql_created` step now carries a `contacts` lookup with `first_name` and `last_name`. The row panel hardcodes null for both; read them from that lookup, show a dash when it is empty, and leave every other field as it is. One small PR into `dev`, report in `docs/requests/s4-round-11-report.md`.
