@@ -28,7 +28,7 @@ from app.schemas import Diagnosis, Proposal
 log = logging.getLogger(__name__)
 
 MIN_SUPPORT = 15
-UNSCOPED_SURGE = 60  # unexplained unworked inputs in 7 days, with no pure cut, before a person is paged
+UNSCOPED_SURGE = 40  # unexplained unworked inputs in 7 days, with no pure cut, before a person is paged
 SURGE_WINDOW = timedelta(days=7)
 
 
