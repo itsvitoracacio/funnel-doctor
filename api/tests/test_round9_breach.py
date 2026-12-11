@@ -1,8 +1,11 @@
 """Round 9: a finding that arrives after a person resolved the incident opens a prevention_breach."""
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app.engine import read
+from app.main import app
+from app.routers.events import CONN
 from tests.s2_support import connect, empty_state, eod, tick_days
 
 
@@ -18,16 +21,16 @@ def breach():
     empty_state(conn)
     tick_days(conn, eod(2026, 8, 1), eod(2026, 9, 9))
     base = conn.execute("SELECT incident_id FROM incidents WHERE cause_id = '3a'").fetchone()["incident_id"]
-    conn.execute(
-        "UPDATE incidents SET acknowledged_at = %s, acknowledged_by = 'Maria', resolved_at = %s, resolved_by = 'Maria',"
-        " resolution_kind = 'manual' WHERE incident_id = %s",
-        (eod(2026, 9, 9), eod(2026, 9, 9), base),
-    )
+    conn.execute("UPDATE sim_state SET frontier = %s", (eod(2026, 9, 9),))
+    app.dependency_overrides[CONN.dependency] = lambda: conn
+    done = TestClient(app).post(f"/api/incidents/{base}/resolve", json={"actor": "Maria"}).json()
+    assert done["monitoring_until"] == "2026-10-09T23:59:59Z"  # a person's resolve starts the 30 days
     before = conn.execute(
         "SELECT count(*) n FROM incident_findings WHERE incident_id = %s", (base,)
     ).fetchone()["n"]
     tick_days(conn, eod(2026, 9, 10), eod(2026, 9, 30))
     yield conn, base, before
+    app.dependency_overrides.clear()
     conn.rollback()
     conn.close()
 

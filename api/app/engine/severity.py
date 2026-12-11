@@ -40,7 +40,8 @@ def title_for(cause_id: str, entity_key: str, step: str, error: str | None = Non
         return f"MQLs routed to {entity_key}, who left the territory"
     if cause_id == "3a":
         return f"Alerts to {entity_key} fail" + (f" with {error}" if error else "")
-    return f"{LABELS.get(step, step)} keeps failing: {entity_key.split(':', 1)[-1].replace('_', ' ')}"
+    reason = entity_key.split(":", 1)[1].replace("_", " ") if ":" in entity_key else None
+    return f"{LABELS.get(step, step)} keeps failing" + (f": {reason}" if reason else "")
 
 
 __all__ = ["CRITICAL_VALUE_USD", "HIGH_VALUE_USD", "escalate", "severity_for", "sla_for", "title_for"]

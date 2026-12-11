@@ -4,7 +4,7 @@ incident however many forms, ADs or channels it touches.
   1a  the marketing_ops_changelog change that explains the form outage (both v2 forms: one incident)
   2b  the territory change (every old AD of that effective date: one incident)
   3a  the Slack channel
-  generic  step and form (the finding's own entity key)
+  generic  step, and for routing the failure reason (the finding's own entity key)
 
 `entity_key` of an incident lists its members; `group_key` identifies the group. Both are pure functions of the
 snapshot, so time travel and reruns agree.
@@ -77,4 +77,5 @@ def group_title(cause_id: str, members: list[str], step: str, error: str | None 
         )
     from app.pipeline.trace import LABELS
 
-    return f"{LABELS.get(step, step)} keeps failing: {ms[0].split(':', 1)[-1].replace('_', ' ')}"
+    reason = ms[0].split(":", 1)[1].replace("_", " ") if ":" in ms[0] else None
+    return f"{LABELS.get(step, step)} keeps failing" + (f": {reason}" if reason else "")
