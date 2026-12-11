@@ -77,7 +77,7 @@ function ShellInner({ children }: { children: ReactNode }) {
           </SidebarInset>
         </SidebarProvider>
         {timeOpen && (
-          <div className="fixed bottom-16 left-1/2 z-40 w-[min(58rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-lg border bg-background p-3 shadow-lg sm:bottom-4">
+          <div className="fixed bottom-16 left-1/2 z-40 w-[min(84rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-lg border bg-background p-3 shadow-lg sm:bottom-4">
             <TimeBar />
           </div>
         )}
@@ -237,6 +237,13 @@ function TopBar({ setActionsEl }: { setActionsEl: (el: HTMLElement | null) => vo
         {searchable && (
           <Input
             ref={input}
+            type="search"
+            name="table-filter"
+            autoComplete="off"
+            data-1p-ignore
+            data-lpignore="true"
+            data-bwignore="true"
+            data-form-type="other"
             aria-label="search"
             placeholder={pathname === "/" ? "search id, email, form, MQL…   /" : "search id, cause, entity…   /"}
             value={draft}
