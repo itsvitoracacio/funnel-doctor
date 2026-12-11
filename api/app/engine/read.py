@@ -16,6 +16,7 @@ from app.delivery.service import deliveries_for
 from app.pipeline.source import load_snapshot
 from app.pipeline.trace import ItemTrace, to_summary, trace_all
 from app.schemas import (
+    CutCondition,
     EventSummary,
     IncidentDetail,
     IncidentStatus,
@@ -132,6 +133,57 @@ def frontier(conn: psycopg.Connection) -> datetime:
     return row["frontier"] if row else SIM_END
 
 
+def incident_scope(conn: psycopg.Connection, incident_id: str, as_of: datetime, snap=None):
+    """Seeded mode has no proposal, so the pattern comes from the incident's own findings: S3's cut search on
+    the feature table with the incident's affected items as the positive label. The best pure cut, or None.
+    Learning mode keeps the proposal's scope; nothing is written."""
+    from app.config import get_settings
+
+    if get_settings().detection_mode != "seeded":
+        return None
+    from app.learning.cuts import build_feature_table, search_cuts
+
+    affected = {
+        r["item_id"]
+        for r in conn.execute(
+            "SELECT item_id FROM incident_findings WHERE incident_id = %s AND found_at <= %s",
+            (incident_id, as_of),
+        )
+    }
+    if not affected:
+        return None
+    snap = snap or load_snapshot(conn, as_of)
+    rows = build_feature_table(snap)
+    for r in rows:
+        r["unexplained"] = r["item_id"] in affected
+        r["judged"] = r["judged"] or r["unexplained"]
+    result = search_cuts(rows)
+    if not result.cuts:
+        return None
+    best = result.cuts[0].cut
+    if len(best.conditions) != 1:
+        return best
+    # One cause can sit in several values of one column (two v2 forms): the search finds each as its own pure
+    # cut, so they are joined into one condition listing the values.
+    dim = best.conditions[0].dimension
+    same = [c.cut for c in result.cuts if len(c.cut.conditions) == 1 and c.cut.conditions[0].dimension == dim]
+    if len(same) == 1:
+        return best
+    support, total = sum(c.support for c in same), sum(c.total for c in same)
+    return best.model_copy(
+        update={
+            "conditions": [
+                CutCondition(dimension=dim, value=", ".join(sorted(c.conditions[0].value for c in same)))
+            ],
+            "support": support,
+            "total": total,
+            "purity": round(support / total, 4),
+            "starts_at": min(c.starts_at for c in same if c.starts_at),
+            "chance_matches": max(c.chance_matches for c in same),
+        }
+    )
+
+
 def incident_detail(
     conn: psycopg.Connection, incident_id: str, as_of: datetime, *, diagnosis=None
 ) -> IncidentDetail | None:
@@ -155,8 +207,8 @@ def incident_detail(
         )
     ]
     sample: list[EventSummary] = []
+    snap = load_snapshot(conn, as_of) if ids else None
     if ids:
-        snap = load_snapshot(conn, as_of)
         traces = trace_all(snap)
         index = incident_index(conn, as_of)
         sample = [
@@ -170,6 +222,7 @@ def incident_detail(
         **summary.model_dump(),
         diagnosis=diagnosis,
         proposal_id=proposal_id_for_incident(conn, incident_id, as_of),
+        scope=incident_scope(conn, incident_id, as_of, snap),
         sample_items=sample,
         deliveries=deliveries_for(conn, incident_id, as_of),
         timeline=[TimelineEntry(at=e["at"], kind=e["kind"], detail=e["detail"]) for e in events],
