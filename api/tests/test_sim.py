@@ -56,9 +56,9 @@ def test_every_tick_is_stamped_at_the_end_of_its_day(clock_conn, ticks):  # noqa
 
 def test_clamped_to_sim_end(clock_conn, ticks):  # noqa: F811
     st, c = sim.advance(clock_conn, utc("2027-01-01T00:00:00Z"), deliver=False)
-    assert st.sim_end == utc("2026-10-01T00:00:00Z")
-    assert st.frontier == utc("2026-09-30T23:59:59Z")
-    assert c.ticks_run == 183  # 2026-04-01 .. 2026-09-30
+    assert st.sim_end == utc("2026-10-09T00:00:00Z")
+    assert st.frontier == utc("2026-10-08T23:59:59Z")
+    assert c.ticks_run == 191  # 2026-04-01 .. 2026-10-08
     assert ticks[0][0] == utc("2026-04-01T23:59:59Z") and ticks[-1][0] == st.frontier
 
 

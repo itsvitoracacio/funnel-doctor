@@ -1,4 +1,4 @@
-"""Replay the learning loop to 2026-10-01 and grade it against the three known causes (SPEC 12, "Grading").
+"""Replay the learning loop to 2026-10-09 and grade it against the three known causes (SPEC 12, "Grading").
 
     uv run python scripts/oracle_eval.py [--catalog real|test] [--step-days 1] [--no-langsmith]
 
@@ -25,7 +25,7 @@ from app.constants import ORACLE_CAUSE_COUNTS  # noqa: E402
 from app.pipeline.source import load_snapshot  # noqa: E402
 
 START = datetime(2026, 4, 1, tzinfo=UTC)
-END = datetime(2026, 10, 1, tzinfo=UTC)
+END = datetime(2026, 10, 9, tzinfo=UTC)
 DATASET = "funnel-doctor-oracle"
 
 

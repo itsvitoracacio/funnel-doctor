@@ -15,7 +15,7 @@ from tests.learning_support import GENERIC_CATALOG, make_snapshot
 from tests.s2_support import connect
 
 START = datetime(2026, 4, 1, tzinfo=UTC)
-END = datetime(2026, 10, 1, tzinfo=UTC)
+END = datetime(2026, 10, 9, tzinfo=UTC)
 
 
 @pytest.fixture(scope="module")

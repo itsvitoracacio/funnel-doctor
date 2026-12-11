@@ -50,12 +50,14 @@ def test_incidents_open_when_the_brief_says(world):
 
 def test_incidents_at_the_end_match_the_oracle(world):
     inc = specific(world, END)
+    # one incident per root cause: both v2 forms, the three old ADs of the territory change, the channel
     assert sorted(inc) == sorted(
-        [
-            iid(world, "1a", "frm_demo_v2"), iid(world, "1a", "frm_contact_v2"), iid(world, "3a", "#mql-emea"),
-            iid(world, "2b", "AD-NA-02"), iid(world, "2b", "AD-NA-03"), iid(world, "2b", "AD-APAC-02"),
-        ]
-    )  # fmt: skip
+        {iid(world, "1a", "frm_demo_v2"), iid(world, "3a", "#mql-emea"), iid(world, "2b", "AD-NA-02")}
+    )
+    assert iid(world, "1a", "frm_contact_v2") == iid(world, "1a", "frm_demo_v2")
+    assert {iid(world, "2b", a) for a in ("AD-NA-02", "AD-NA-03", "AD-APAC-02")} == {
+        iid(world, "2b", "AD-NA-02")
+    }
     for cause, n in ORACLE_CAUSE_COUNTS.items():
         assert sum(i.affected_count for i in inc.values() if i.cause_id == cause) == n
     assert all(i.status == "open" for i in inc.values())  # these causes never recover
@@ -64,7 +66,7 @@ def test_incidents_at_the_end_match_the_oracle(world):
         inc[iid(world, "3a", "#mql-emea")].severity == "critical"
         and inc[iid(world, "1a", "frm_demo_v2")].severity == "critical"
     )
-    assert {i.severity for i in inc.values() if i.cause_id == "2b"} == {"high"}
+    assert {i.severity for i in inc.values() if i.cause_id == "2b"} == {"critical"}  # 28 leads, $956k
 
 
 def test_severity_and_sla_follow_the_table(world):
@@ -132,9 +134,9 @@ def test_events_filters_and_search(client):
     base = {"as_of": END.isoformat(), "limit": 200}
     failed = client.get("/api/events", params={**base, "verdict": "failed"}).json()
     progress = client.get("/api/events", params={**base, "verdict": "in_progress"}).json()
-    assert failed["total"] == 832 and progress["total"] == 12
+    assert failed["total"] == 800 and progress["total"] == 12
     by_step = client.get("/api/events", params={**base, "step": "mql_created"}).json()
-    assert by_step["total"] == 80 and {i["failed_step"] for i in by_step["items"]} == {"mql_created"}
+    assert by_step["total"] == 48 and {i["failed_step"] for i in by_step["items"]} == {"mql_created"}
     one = client.get("/api/events", params={**base, "q": by_step["items"][0]["item_id"]}).json()
     assert one["total"] == 1
 
@@ -178,7 +180,7 @@ def test_incident_endpoints(client, world):
     d = client.get(
         f"/api/incidents/{iid(world, '1a', 'frm_demo_v2')}", params={"as_of": END.isoformat()}
     ).json()
-    assert d["affected_count"] == 28 and 0 < len(d["sample_items"]) <= 10
+    assert d["affected_count"] == 48 and 0 < len(d["sample_items"]) <= 10
     assert all(s["incident_id"] == d["incident_id"] for s in d["sample_items"])
     assert client.get("/api/incidents/INC-nope").status_code == 404
     assert client.get(

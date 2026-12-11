@@ -12,7 +12,7 @@ from app.main import app
 
 client = TestClient(app)
 FINAL = "2026-10-09T00:00:00Z"  # every response window is closed
-SIM_END = "2026-10-01T00:00:00Z"
+SIM_END = "2026-10-09T00:00:00Z"
 
 
 @pytest.fixture(autouse=True)
@@ -34,12 +34,12 @@ def test_recomputed_equals_reported_in_27_of_27_weeks():
 
 
 def test_27_weeks_at_the_frontier_after_a_full_backfill():
-    checks = get("/api/weekly/verify", as_of="2026-09-30T23:59:59Z")  # the last tick of the replay
+    checks = get("/api/weekly/verify", as_of="2026-10-08T23:59:59Z")  # the last tick of the replay
     assert len({c["week_start"] for c in checks}) == 27 and all(c["ok"] for c in checks)
 
 
-def test_26_weeks_are_reported_the_day_before_the_data_ends():
-    checks = get("/api/weekly/verify", as_of="2026-09-30T00:00:00Z")
+def test_26_weeks_are_reported_until_the_last_week_ends():
+    checks = get("/api/weekly/verify", as_of="2026-10-04T00:00:00Z")
     assert len({c["week_start"] for c in checks}) == 26 and all(c["ok"] for c in checks)
 
 

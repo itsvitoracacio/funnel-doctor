@@ -33,9 +33,11 @@ def data_end(conn: psycopg.Connection) -> datetime:
 
 
 def weeks_as_of(conn: psycopg.Connection, as_of: datetime) -> list[datetime]:
-    """Mondays from the first week of the replay up to the week containing min(as_of, sim_end)."""
+    """Mondays from the first week of the replay up to the week containing min(as_of, sim_end), and no later than
+    the week of the last MQL: the days after the data ends add no week."""
     start = conn.execute("SELECT sim_start FROM sim_state WHERE id = 1").fetchone()["sim_start"]
-    last = min(as_of, sim_end(conn) - timedelta(microseconds=1))
+    last_mql = conn.execute("SELECT max(mql_timestamp) m FROM mql_events").fetchone()["m"]
+    last = min(as_of, sim_end(conn) - timedelta(microseconds=1), last_mql or as_of)
     out, w = [], week_start(start)
     while w <= last:
         out.append(w)

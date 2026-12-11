@@ -104,6 +104,8 @@ def _evaluate_steps(snap: Snapshot, item: Item) -> ItemTrace:
         steps.append(StepEval("mql_created", "ok", "ok", at=m.ts))
     elif A < item.ts + GRACE:
         steps.append(StepEval("mql_created", "pending", "grace"))
+    elif snap.is_freemail_excluded(item):
+        steps.append(StepEval("mql_created", "skipped", "freemail_stopped"))
     else:
         outage = item.item_id in snap.outage()
         steps.append(
@@ -222,6 +224,8 @@ def health_outcome(steps: dict[str, str]) -> tuple[str, str]:
         else "healthy"
     )
     outcome = {"ok": "worked", "pending": "within_window"}.get(steps.get("status_updated", ""), "unworked")
+    if steps.get("mql_created") == "skipped":  # a free-mail submission expected not to become an MQL
+        outcome = "excluded"
     return health, outcome
 
 
@@ -400,6 +404,21 @@ def _describe(snap: Snapshot, t: ItemTrace, s: StepEval, item: Item, m, A: datet
                     q,
                     [{"mql_id": m.mql_id, "mql_timestamp": _iso(m.ts), "priority": m.priority}],
                 )
+            )
+        elif code == "freemail_stopped":
+            stop = snap.freemail_stop()
+            observed = "No MQL exists for this submission."
+            lookups.append(_lk("MQL for this submission", "mql_events", q, []))
+            lookups.append(
+                _lk(
+                    "Last MQL from a free-mail contact",
+                    "mql_events",
+                    "mql_events JOIN contacts WHERE email domain IN (free-mail domains), latest mql_timestamp",
+                    {"mql_timestamp": _iso(stop)},
+                )
+            )
+            reason = (
+                f"free-mail submissions stopped creating MQLs after {stop:%Y-%m-%d}; treated as intentional"
             )
         elif code == "grace":
             observed = "No MQL yet."

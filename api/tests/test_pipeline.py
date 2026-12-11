@@ -65,7 +65,9 @@ def test_every_unworked_item_is_failed_once_its_window_closed(conn):
     by_mql = {t.item.mql.mql_id: i for i, t in traces.items() if t.item.mql}
     ids = [by_mql.get(r["item_id"], r["item_id"]) for r in conn.execute("SELECT item_id FROM rc.flags")]
     assert len(ids) == len(set(ids)) == 840
-    assert [i for i in ids if traces[i].verdict != "failed"] == []
+    # 32 of the 840 are free-mail submissions after free-mail MQLs stopped: healthy and excluded, not failed
+    rest = [i for i in ids if traces[i].verdict != "failed"]
+    assert len(rest) == 32 and all(traces[i].step("mql_created").status == "skipped" for i in rest)
     assert oracle  # sanity
 
 
@@ -74,7 +76,11 @@ def test_at_the_end_of_the_window_eight_of_the_840_are_still_in_progress(conn):
     traces = trace_all(load_snapshot(conn, AS_OF))
     by_mql = {t.item.mql.mql_id: i for i, t in traces.items() if t.item.mql}
     ids = [by_mql.get(r["item_id"], r["item_id"]) for r in conn.execute("SELECT item_id FROM rc.flags")]
-    not_failed = [traces[i] for i in ids if traces[i].verdict != "failed"]
+    not_failed = [
+        traces[i]
+        for i in ids
+        if traces[i].verdict != "failed" and traces[i].step("mql_created").status != "skipped"
+    ]
     assert len(not_failed) == 8
     assert all(t.verdict == "in_progress" and t.window_end > AS_OF for t in not_failed)
 

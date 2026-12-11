@@ -58,7 +58,8 @@ def rc_items_by_cause(conn, traces) -> dict[str, set[str]]:
 def iid(conn, cause_id: str, entity_key: str) -> str:
     """Incident ids are numbers in opening order, so tests look them up by what they are about."""
     row = conn.execute(
-        "SELECT incident_id FROM incidents WHERE cause_id = %s AND entity_key = %s ORDER BY opened_at, incident_id",
+        "SELECT incident_id FROM incidents WHERE cause_id = %s AND %s = ANY(string_to_array(entity_key, ', '))"
+        " ORDER BY opened_at, incident_id",
         (cause_id, entity_key),
     ).fetchone()
     assert row, f"no incident for {cause_id} / {entity_key}"

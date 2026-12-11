@@ -1,7 +1,7 @@
 """The tick's delivery wiring: P1 alerts go one by one, a tick's P2 incidents share one batch, and every
 dispatch is committed before the next. The dispatchers are replaced by fakes that record what they saw."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -52,6 +52,8 @@ def wiring(monkeypatch):
         calls.append({"call": "batch", "ids": ids, "kind": "opened", **seen_from_outside()})
         return [_delivery(len(calls) * 100 + n, i, "opened", at) for n, i in enumerate(ids)]
 
+    # A lone tick has no history behind it: the 7-day window keeps it from seeing a month of old findings at once.
+    monkeypatch.setattr(runner, "GENERIC_WINDOW", timedelta(days=7))
     monkeypatch.setattr(runner, "dispatch", fake_dispatch)
     monkeypatch.setattr(runner, "dispatch_batch", fake_batch)
     try:
