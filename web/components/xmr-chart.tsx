@@ -5,6 +5,8 @@ import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/
 
 export type XmrPoint = { week: string; open: boolean; reported: number | null; corrected: number };
 export type SeriesKey = "reported" | "corrected";
+/** What the pointer is over: a series, or the limit lines. Everything else dims. */
+export type Hot = SeriesKey | "limits" | null;
 const SERIES: SeriesKey[] = ["reported", "corrected"];
 const config = {
   reported: { label: "reported", color: "var(--series-reported)" },
@@ -42,13 +44,18 @@ export function XmrChart({
   points,
   unit = "",
   label,
-  onPick,
+  hot = null,
+  onHot,
 }: {
   points: XmrPoint[];
   unit?: string;
   label: string;
-  onPick?: (week: string, series: SeriesKey) => void;
+  hot?: Hot;
+  onHot?: (h: Hot) => void;
 }) {
+  const seriesOp = (s: SeriesKey) => (hot === null || hot === s ? 1 : 0.15);
+  const limitOp = (s: SeriesKey) => (hot === null ? 1 : hot === "limits" || hot === s ? 1 : 0.1);
+  const enter = (h: Hot) => ({ onMouseEnter: () => onHot?.(h), onMouseLeave: () => onHot?.(null) });
   const closed = points.filter((p) => !p.open);
   const stats = Object.fromEntries(SERIES.map((s) => [s, xmr(closed.map((p) => ({ week: p.week, v: p[s] })))])) as Record<SeriesKey, Stats | null>;
   const data: Row[] = points.map((p) => {
@@ -69,8 +76,7 @@ export function XmrChart({
       const sig = payload[`${s}_sig`];
       const open = payload.open === true;
       return (
-        <g onClick={() => onPick?.(String(payload.week), s)} cursor={onPick ? "pointer" : undefined}>
-          <circle cx={cx} cy={cy} r={8} fill="transparent" />
+        <g opacity={seriesOp(s)} style={{ outline: "none" }}>
           {sig === "run" && <circle cx={cx} cy={cy} r={6} fill="none" stroke={`var(--series-${s})`} strokeWidth={1.5} />}
           {sig === "out" && <circle cx={cx} cy={cy} r={6.5} fill="var(--accent-red)" fillOpacity={0.25} stroke="var(--accent-red)" strokeWidth={1.5} />}
           <circle cx={cx} cy={cy} r={3} fill={open ? "var(--background)" : `var(--series-${s})`} stroke={`var(--series-${s})`} strokeWidth={1.5} />
@@ -85,14 +91,14 @@ export function XmrChart({
         <YAxis tickLine={false} axisLine={false} width={34} fontSize={10} tickFormatter={(v: number) => `${Math.round(v * 10) / 10}${unit}`} />
         <ChartTooltip content={<Tip unit={unit} />} />
         {SERIES.map((s) => (
-          <Line key={`${s}-m`} dataKey={`${s}_mean`} stroke={`var(--series-${s})`} strokeWidth={1} dot={false} activeDot={false} isAnimationActive={false} legendType="none" tooltipType="none" />
+          <Line key={`${s}-m`} dataKey={`${s}_mean`} stroke={`var(--series-${s})`} strokeOpacity={limitOp(s)} strokeWidth={1} {...enter("limits")} dot={false} activeDot={false} isAnimationActive={false} legendType="none" tooltipType="none" />
         ))}
         {SERIES.flatMap((s) => [
-          <Line key={`${s}-u`} dataKey={`${s}_ucl`} stroke={`var(--series-${s})`} strokeOpacity={0.7} strokeDasharray="4 3" strokeWidth={1} dot={false} activeDot={false} isAnimationActive={false} legendType="none" tooltipType="none" />,
-          <Line key={`${s}-l`} dataKey={`${s}_lcl`} stroke={`var(--series-${s})`} strokeOpacity={0.7} strokeDasharray="4 3" strokeWidth={1} dot={false} activeDot={false} isAnimationActive={false} legendType="none" tooltipType="none" />,
+          <Line key={`${s}-u`} dataKey={`${s}_ucl`} stroke={`var(--series-${s})`} strokeOpacity={0.7 * limitOp(s)} strokeDasharray="4 3" strokeWidth={1} {...enter("limits")} dot={false} activeDot={false} isAnimationActive={false} legendType="none" tooltipType="none" />,
+          <Line key={`${s}-l`} dataKey={`${s}_lcl`} stroke={`var(--series-${s})`} strokeOpacity={0.7 * limitOp(s)} strokeDasharray="4 3" strokeWidth={1} {...enter("limits")} dot={false} activeDot={false} isAnimationActive={false} legendType="none" tooltipType="none" />,
         ])}
         {SERIES.map((s) => (
-          <Line key={s} name={s} dataKey={s} stroke={`var(--series-${s})`} strokeWidth={1.5} dot={dot(s)} activeDot={false} isAnimationActive={false} connectNulls={false} />
+          <Line key={s} name={s} dataKey={s} stroke={`var(--series-${s})`} strokeOpacity={seriesOp(s)} strokeWidth={1.5} {...enter(s)} dot={dot(s)} activeDot={false} isAnimationActive={false} connectNulls={false} />
         ))}
       </LineChart>
     </ChartContainer>
@@ -105,7 +111,7 @@ function Tip({ active, payload, unit }: { active?: boolean; payload?: { payload:
   return (
     <div className="border bg-background px-2.5 py-1.5 text-xs shadow-md">
       <div className="mb-1 font-semibold">
-        week of {String(r.week)}
+        Week of {String(r.week)}
         {r.open === true && <span className="font-normal text-muted-foreground"> · window open</span>}
       </div>
       {SERIES.map((s) =>
