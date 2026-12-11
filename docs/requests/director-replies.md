@@ -115,7 +115,7 @@ Ideal state, checked with Interceptor captures of every item:
 Global
 1. Step names show as nouns everywhere (tables, panels, chart legends, alerts text in the UI): Capture, MQL creation, Routing, Notification, Sales activity, Status update. One label map in `web/lib`, used everywhere.
 2. Hover and selected-row gray is one token, a tad lighter than today, used by tables, panel rows and buttons. Hovered rows that were white now use the same token.
-3. Sidebar: no layout shift. The nav icons keep the same vertical position open or closed; the collapse button sits above the Monitor item; the "Funnel Doctor" name never wraps (nowrap, clipped while the sidebar animates). On refresh the sidebar renders in its stored state from the first paint (read the state in a cookie or inline script, not after hydration) and the page shows no skeleton slide-in: a plain still placeholder, then data.
+3. Sidebar: no layout shift. The nav icons keep the same vertical position open or closed; the collapse button sits above the Monitor item; the "Funnel Doctor" name never wraps (nowrap, clipped while the sidebar animates). On refresh the sidebar renders in its stored state from the first paint (read the state from a cookie or inline script before hydration) and the page shows no skeleton slide-in: a plain still placeholder, then data.
 4. Remove the Refresh and Export buttons everywhere.
 
 Monitor
@@ -128,7 +128,7 @@ Weekly
 9. All three charts are XmR process behavior charts: line with a dot on each week, a center line and upper and lower natural process limits (mean ± 2.66 × average moving range), computed in the browser from the weekly series. Highlight signals: a point outside the limits, and 8 points in a row on one side of the center line. Reported and Corrected use two clearly different colors (no two grays). Legend uses the app's design tokens. The definitions section goes away; each definition becomes a tooltip on the series name. A one-line note under the title explains how to read the limits.
 
 System
-10. Each panel gets a title, one sentence on what it shows, and what a healthy state looks like next to the value ("expected: 0 failed in the last 24 h"). Failing values read as failing in words, not only color.
+10. Each panel gets a title, one sentence on what it shows, and what a healthy state looks like next to the value ("expected: 0 failed in the last 24 h"). Failing values say so in words as well as color.
 
 Incidents
 11. Table uses the Monitor table's row padding and hover style. Header filters like Monitor: Severity, Status, SLA status (within / breached), Proposal state (none / proposed / prevention approved / fix awaiting / rejected). Resolved incidents under monitoring stay visible by default. All status and severity chips share one font weight. The SLA column shows time left or over, in days, hours and minutes, for the next due step (acknowledge, then resolve).
