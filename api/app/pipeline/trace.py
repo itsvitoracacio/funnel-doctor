@@ -387,7 +387,15 @@ def _describe(snap: Snapshot, t: ItemTrace, s: StepEval, item: Item, m, A: datet
                 "Input recorded",
                 table,
                 q,
-                [{"id": item.item_id, "timestamp": _iso(item.ts), "form_id": item.form_id}],
+                [
+                    {
+                        "id": item.item_id,
+                        "timestamp": _iso(item.ts),
+                        "form_id": item.form_id,
+                        "contact_id": item.contact_id,
+                        "source": item.source,
+                    }
+                ],
             )
         )
         return expected, observed, None, lookups
@@ -395,6 +403,39 @@ def _describe(snap: Snapshot, t: ItemTrace, s: StepEval, item: Item, m, A: datet
     if step == "mql_created":
         expected = "A qualifying submission creates an mql_events row at the same timestamp."
         q = f"mql_events WHERE trigger_submission_id = '{item.item_id}'"
+        lookups.append(
+            _lk(
+                "Contact on this input",
+                "contacts",
+                f"contacts WHERE contact_id = '{item.contact_id}'",
+                [
+                    {
+                        "contact_id": item.contact_id,
+                        "first_name": item.first_name,
+                        "last_name": item.last_name,
+                        "email": item.email,
+                        "account_id": item.account_id,
+                    }
+                ],
+            )
+        )
+        if item.account_id:
+            lookups.append(
+                _lk(
+                    "Account owner now and at the MQL date",
+                    "accounts",
+                    f"accounts WHERE account_id = '{item.account_id}'",
+                    [
+                        {
+                            "account_id": item.account_id,
+                            "current_owner": snap.owner_on(item.account_id, A.date()),
+                            "owner_at_mql": snap.owner_on(item.account_id, (m.ts if m else item.ts).date()),
+                        }
+                    ],
+                    "accounts.ad_owner holds today's owner; both values are rebuilt as of the moment shown "
+                    "by undoing later territory changes.",
+                )
+            )
         if m:
             observed = f"{m.mql_id} created at {m.ts:%Y-%m-%d %H:%M} UTC (priority {m.priority})."
             lookups.append(
@@ -402,7 +443,24 @@ def _describe(snap: Snapshot, t: ItemTrace, s: StepEval, item: Item, m, A: datet
                     "MQL for this submission",
                     "mql_events",
                     q,
-                    [{"mql_id": m.mql_id, "mql_timestamp": _iso(m.ts), "priority": m.priority}],
+                    [
+                        {
+                            "mql_id": m.mql_id,
+                            "mql_timestamp": _iso(m.ts),
+                            "contact_id": m.contact_id,
+                            "trigger_form_id": m.form_id,
+                            "trigger_submission_id": m.submission_id,
+                            "source": item.source,
+                            "mql_source": m.source,
+                            "owner_at_mql": snap.owner_on(item.account_id, m.ts.date()),
+                            "current_owner": snap.owner_on(item.account_id, A.date()),
+                            "priority": m.priority,
+                            "status_today": m.status_today,
+                        }
+                    ],
+                    "source is form_submissions.source (mql_source is mql_events.source); status_today is "
+                    "today's value, not the status as of as_of; both owners are accounts.ad_owner rebuilt "
+                    "as of the MQL date and as_of.",
                 )
             )
         elif code == "freemail_stopped":
@@ -502,9 +560,20 @@ def _describe(snap: Snapshot, t: ItemTrace, s: StepEval, item: Item, m, A: datet
                 "Routing row",
                 "routing_log",
                 f"routing_log WHERE mql_id = '{m.mql_id}'",
-                [{"assigned_to": r.assigned_to, "assigned_at": _iso(r.assigned_at), "reason": r.reason}]
+                [
+                    {
+                        "mql_id": m.mql_id,
+                        "assigned_to": r.assigned_to,
+                        "assigned_at": _iso(r.assigned_at),
+                        "assigned_by": r.assigned_by,
+                        "reason": r.reason,
+                    }
+                ]
                 if r
                 else [],
+                None
+                if r
+                else "No routing_log row for this MQL, so assigned_by and assigned_to are not available.",
             )
         )
         if r is None:
