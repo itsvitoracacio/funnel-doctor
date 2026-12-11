@@ -63,10 +63,11 @@ export default function Monitor() {
   const fHealth = csvParam(qs.get("health"));
   const fOutcome = csvParam(qs.get("outcome"));
   const fStep = csvParam(qs.get("fstep"));
+  const fIncident = qs.get("incident") ?? "";
   const set = (k: string) => (v: string[]) => qs.set({ [k]: v.join(",") || null });
 
   const ev = useAllEvents({ as_of: asOf ?? "", q: text, day });
-  const anyFilter = text || day || fPriority.length || fHealth.length || fOutcome.length || fStep.length;
+  const anyFilter = text || day || fIncident || fPriority.length || fHealth.length || fOutcome.length || fStep.length;
   const inSel = (sel: string[], v: string | null | undefined) => sel.length === 0 || sel.includes(v ?? "");
 
   const open = (id: string) => qs.set({ event: id }, { push: true });
@@ -76,14 +77,19 @@ export default function Monitor() {
     <div className="flex h-[calc(100svh-11.25rem)] min-h-80 flex-col">
       <ActivityChart day={day} onDay={(d) => qs.set({ day: d })} />
 
-      {(day || anyFilter) && (
+      {anyFilter && (
         <div className="mb-2 mt-3 flex flex-wrap items-center gap-2 text-xs">
           {day && (
             <Button variant="outline" size="xs" onClick={() => qs.set({ day: null })}>
               day {day} <X className="size-3" />
             </Button>
           )}
-          <Button variant="ghost" size="xs" onClick={() => qs.set({ q: null, day: null, priority: null, health: null, outcome: null, fstep: null })}>
+          {fIncident && (
+            <Button variant="outline" size="xs" onClick={() => qs.set({ incident: null })}>
+              {fIncident} <X className="size-3" />
+            </Button>
+          )}
+          <Button variant="ghost" size="xs" onClick={() => qs.set({ q: null, day: null, incident: null, priority: null, health: null, outcome: null, fstep: null })}>
             clear filters
           </Button>
         </div>
@@ -91,7 +97,7 @@ export default function Monitor() {
 
       <Load q={ev} rows={8} empty="no inputs match these filters" isEmpty={(d) => d.length === 0}>
         {(all) => {
-          const rows = all.filter((e) => inSel(fPriority, e.priority) && inSel(fHealth, e.health) && inSel(fOutcome, e.outcome) && inSel(fStep, e.failed_step));
+          const rows = all.filter((e) => inSel(fPriority, e.priority) && inSel(fHealth, e.health) && inSel(fOutcome, e.outcome) && inSel(fStep, e.failed_step) && (!fIncident || (e.incident_ids ?? []).includes(fIncident)));
           return (
             <>
               <div className="mt-3 min-h-0 flex-1 overflow-auto">

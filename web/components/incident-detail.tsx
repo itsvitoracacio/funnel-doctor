@@ -5,9 +5,10 @@ import { post, refresh, type S } from "@/lib/api";
 import { useApi, useClock } from "@/lib/hooks";
 import { getActor } from "@/lib/actor";
 import { fmtDt, usd } from "@/lib/time";
-import { Box, L, Load, Muted, State, Verdict } from "@/components/bits";
-import { Field, When } from "@/components/event-detail";
-import { ProposalBox } from "@/components/proposal";
+import { Box, L, Load, Muted, Verdict } from "@/components/bits";
+import { When } from "@/components/event-detail";
+import { LoopTab } from "@/components/proposal";
+import { dueNote } from "@/components/sla";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -24,33 +25,12 @@ function collapseTimeline(rows: S["TimelineEntry"][]) {
   return out;
 }
 
-/** One SLA deadline as a meta block: when it is due, and whether it is met, breached or still running. */
-function SlaWhen({ label, due, breached, done, asOf }: { label: string; due: string; breached: boolean; done?: string | null; asOf: string }) {
-  const hrs = (Date.parse(due) - Date.parse(asOf)) / 3_600_000;
-  return (
-    <When
-      k={label}
-      v={
-        <>
-          {fmtDt(due)}{" "}
-          {done ? (
-            <State v="ok" />
-          ) : breached ? (
-            <span className="font-bold text-accent-red">✗ {Math.abs(hrs).toFixed(0)}h over</span>
-          ) : (
-            <Muted>{hrs.toFixed(0)}h left</Muted>
-          )}
-        </>
-      }
-    />
-  );
-}
-
 export function useIncident(id: string | null) {
   const { asOf } = useClock();
   return useApi<S["IncidentDetail"]>(id ? `/api/incidents/${id}` : null, { as_of: asOf });
 }
 
+/** The next action is the black button; the other one is outlined and disabled. Resolve waits for acknowledge. */
 export function IncidentActions({ i }: { i: S["IncidentDetail"] }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -66,57 +46,62 @@ export function IncidentActions({ i }: { i: S["IncidentDetail"] }) {
       setBusy(null);
     }
   };
+  const canAck = i.status === "open";
+  const canResolve = i.status === "acknowledged";
+  const btn = "rounded-none font-mono";
   return (
-    <>
+    <div className="flex items-center gap-2">
       {err && (
-        <span role="alert" className="max-w-48 truncate font-bold text-accent-red" title={err}>
+        <span role="alert" className="max-w-48 truncate text-accent-red" title={err}>
           ✗ {err}
         </span>
       )}
-      <Button size="sm" variant="outline" disabled={i.status !== "open" || !!busy} onClick={() => act("acknowledge")}>
-        {busy === "acknowledge" ? "… acknowledging" : "acknowledge"}
+      <Button size="sm" variant={canAck ? "default" : "outline"} className={btn} disabled={!canAck || !!busy} onClick={() => act("acknowledge")}>
+        {busy === "acknowledge" ? "… acknowledging" : "Acknowledge"}
       </Button>
-      <Button size="sm" variant="outline" disabled={i.status === "resolved" || !!busy} onClick={() => act("resolve")}>
-        {busy === "resolve" ? "… resolving" : "resolve"}
+      <Button size="sm" variant={canResolve ? "default" : "outline"} className={btn} disabled={!canResolve || !!busy} onClick={() => act("resolve")}>
+        {busy === "resolve" ? "… resolving" : "Resolve"}
       </Button>
-    </>
+    </div>
   );
 }
 
-/** Heading: the incident name, then severity and status; then two meta rows: id, items, at stake; opened and the two SLA deadlines. */
+/** Header: id and state on the left, the two actions on the right; the name and severity; then the numbers and the five dates. */
 export function IncidentHeader({ i }: { i: S["IncidentDetail"] }) {
   const clock = useClock();
   const now = clock.asOf ?? clock.sim?.frontier ?? new Date().toISOString();
+  const ackDone = i.acknowledged_at ?? (i.resolved_at ? i.resolved_at : null);
   return (
     <div className="space-y-7">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 leading-none">
-        <div className="text-base font-semibold leading-none">{i.title}</div>
-        <span className={`border px-1.5 py-1 text-xs leading-none ${i.severity === "critical" ? "border-accent-red font-semibold text-accent-red" : "border-border"}`}>{i.severity}</span>
-        <span className="text-xs leading-none">
-          <Verdict v={i.status} />
-        </span>
-        {i.kind === "prevention_breach" && (
-          <span className="border border-accent-red bg-accent-red/10 px-1.5 py-1 text-xs font-semibold leading-none text-accent-red">prevention breach</span>
-        )}
+      <div>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 leading-none">
+            <span className="text-base font-semibold leading-none">{i.incident_id}</span>
+            <span className="text-xs leading-none">
+              <Verdict v={i.status} />
+            </span>
+            {i.kind === "prevention_breach" && <span className="border border-accent-red bg-accent-red/10 px-1.5 py-1 text-xs leading-none text-accent-red">prevention breach</span>}
+          </div>
+          <IncidentActions i={i} />
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 leading-none">
+          <span className="text-sm font-semibold leading-snug">{i.title}</span>
+          <span className="border border-border px-1.5 py-1 text-xs leading-none">{i.severity}</span>
+        </div>
       </div>
       <div className="space-y-5">
-      <div className="flex flex-wrap items-end gap-x-10 gap-y-5">
-        <When k="incident id" v={i.incident_id} />
-        <When k="items" v={String(i.affected_count)} />
-        <When k="at stake" v={usd(i.value_at_stake_usd)} />
-      </div>
-      <div className="flex flex-wrap items-end gap-x-10 gap-y-5">
-        <When k="opened" v={fmtDt(i.opened_at)} />
-        <SlaWhen label="acknowledge by" due={i.sla.ack_due_at} breached={i.sla.ack_breached} done={i.acknowledged_at ?? i.resolved_at} asOf={now} />
-        <SlaWhen label="resolve by" due={i.sla.resolve_due_at} breached={i.sla.resolve_breached} done={i.resolved_at} asOf={now} />
-      </div>
-      {(i.acknowledged_at || i.resolved_at || i.monitoring_until) && (
         <div className="flex flex-wrap items-end gap-x-10 gap-y-5">
-          {i.acknowledged_at && <When k="acknowledged" v={[i.acknowledged_by, fmtDt(i.acknowledged_at)].filter(Boolean).join(" · ")} />}
-          {i.resolved_at && <When k="resolved" v={[i.resolved_by, fmtDt(i.resolved_at)].filter(Boolean).join(" · ")} />}
+          <When k="items" v={String(i.affected_count)} />
+          <When k="at stake" v={usd(i.value_at_stake_usd)} />
           {i.monitoring_until && <When k="monitoring until" v={fmtDt(i.monitoring_until)} />}
         </div>
-      )}
+        <div className="flex flex-wrap items-end gap-x-8 gap-y-5">
+          <When k="opened" v={fmtDt(i.opened_at)} sub="system" />
+          <When k="acknowledged" v={i.acknowledged_at ? fmtDt(i.acknowledged_at) : "–"} sub={i.acknowledged_at ? (i.acknowledged_by ?? "unknown") : "–"} />
+          <When k="resolved" v={i.resolved_at ? fmtDt(i.resolved_at) : "–"} sub={i.resolved_at ? (i.resolved_by ?? "unknown") : "–"} />
+          <When k="acknowledge by" v={fmtDt(i.sla.ack_due_at)} sub={dueNote(i.sla.ack_due_at, ackDone, now)} />
+          <When k="resolve by" v={fmtDt(i.sla.resolve_due_at)} sub={dueNote(i.sla.resolve_due_at, i.resolved_at, now)} />
+        </div>
       </div>
     </div>
   );
@@ -132,50 +117,16 @@ export function IncidentBody({ i }: { i: S["IncidentDetail"] }) {
     <>
       {clock.explicit && <div className="mt-3 text-xs text-muted-foreground">actions apply at the simulation frontier, not at the as-of date</div>}
 
-      <Tabs defaultValue="diagnosis" className="mt-7">
+      <Tabs defaultValue="loop" className="mt-7">
         <TabsList>
-          <TabsTrigger value="diagnosis">Cause &amp; diagnosis</TabsTrigger>
+          <TabsTrigger value="loop">Proposal</TabsTrigger>
           <TabsTrigger value="sample">Affected sample</TabsTrigger>
-          <TabsTrigger value="activity">Timeline &amp; alerts</TabsTrigger>
+          <TabsTrigger value="timeline">Timeline</TabsTrigger>
+          <TabsTrigger value="alerts">Alerts</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="diagnosis">
-          <Box title="cause">
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
-              <Field k="cause">{i.cause_id}</Field>
-              <Field k="step">{i.step}</Field>
-              <Field k="entity">{i.entity_key}</Field>
-            </dl>
-          </Box>
-
-          <Box title="diagnosis">
-            {i.diagnosis ? (
-              <dl className="space-y-3">
-                <Field k="reason">{i.diagnosis.reason}</Field>
-                <Field k="root cause">{i.diagnosis.root_cause}</Field>
-                <Field k="solution">{i.diagnosis.probable_solution}</Field>
-                <div className="flex gap-16">
-                  <Field k="confidence">{i.diagnosis.confidence != null ? `${Math.round(i.diagnosis.confidence * 100)}%` : "–"}</Field>
-                  <Field k="source">
-                    {i.diagnosis.source}
-                    {i.diagnosis.model ? ` · ${i.diagnosis.model}` : ""}
-                    {i.diagnosis.trace_url && (
-                      <>
-                        {" · "}
-                        <a href={i.diagnosis.trace_url} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-                          trace ↗
-                        </a>
-                      </>
-                    )}
-                  </Field>
-                </div>
-              </dl>
-            ) : (
-              <div className="text-xs text-muted-foreground">… no diagnosis yet</div>
-            )}
-          </Box>
-
-          <ProposalBox proposalId={i.proposal_id} />
+        <TabsContent value="loop">
+          <LoopTab i={i} />
         </TabsContent>
 
         <TabsContent value="sample">
@@ -183,9 +134,9 @@ export function IncidentBody({ i }: { i: S["IncidentDetail"] }) {
             title="affected sample"
             right={
               <>
-                {sample.length} shown of {i.affected_count}
+                {sample.length} of {i.affected_count}
                 {" · "}
-                <L href={`/?cause=${encodeURIComponent(i.cause_id)}`} className="underline underline-offset-4">
+                <L href={`/?incident=${encodeURIComponent(i.incident_id)}`} className="underline underline-offset-4">
                   see all in monitor →
                 </L>
               </>
@@ -212,7 +163,7 @@ export function IncidentBody({ i }: { i: S["IncidentDetail"] }) {
           </Box>
         </TabsContent>
 
-        <TabsContent value="activity">
+        <TabsContent value="timeline">
           <Box title="timeline" flush>
             {rows.length === 0 ? (
               <div className="px-3.5 py-2 text-xs text-muted-foreground">– no events</div>
@@ -232,7 +183,9 @@ export function IncidentBody({ i }: { i: S["IncidentDetail"] }) {
               </ul>
             )}
           </Box>
+        </TabsContent>
 
+        <TabsContent value="alerts">
           <Box title="alert deliveries" flush>
             {deliveries.length === 0 ? (
               <div className="px-3.5 py-2 text-xs text-muted-foreground">– no alerts sent</div>
