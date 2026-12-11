@@ -24,6 +24,12 @@ export async function advanceTo(day: string, deliver: boolean) {
   refresh();
 }
 
+/** Move the frontier back to the end of `day`; everything the engine did after it is erased. */
+export async function rewindTo(day: string) {
+  await post<S["SimState"]>("/api/sim/rewind", { to: asOfIso(day) });
+  refresh();
+}
+
 /** Days since Monday: 0 for a Monday. */
 const sinceMonday = (d: string) => (new Date(dayMs(d)).getUTCDay() + 6) % 7;
 export const prevMonday = (d: string) => addDays(d, -(sinceMonday(d) || 7));
@@ -35,6 +41,7 @@ export function TimeBar() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
+  const [back, setBack] = useState<string | null>(null);
   const [send, setSend] = useState(false);
   const frontierDay = c.sim?.frontier.slice(0, 10) ?? SIM_END;
 
@@ -51,12 +58,13 @@ export function TimeBar() {
     }
   };
 
-  /** Ask to advance the simulation to a day past the frontier; the frontier never moves back. */
+  /** Ask to advance the simulation to a day past the frontier. */
   const advance = (day: string) => {
     const d = clampDay(day);
     if (d <= frontierDay) return;
         setSend(false);
     setErr(null);
+    setBack(null);
     setPending(d);
   };
 
@@ -75,6 +83,30 @@ export function TimeBar() {
     }
   };
 
+  /** Ask before erasing everything after `day`. */
+  const rewind = (day: string) => {
+    setPending(null);
+    setErr(null);
+    setBack(day);
+  };
+
+  const confirmBack = async () => {
+    if (!back) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await rewindTo(back);
+      if (c.day > back) c.setDay(back);
+      setBack(null);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const backMonday = prevMonday(frontierDay);
+  const backDay = addDays(frontierDay, -1);
   const from = addDays(frontierDay, 1);
   const days = pending ? dayIndex(pending) - dayIndex(frontierDay) : 0;
 
@@ -82,8 +114,9 @@ export function TimeBar() {
     <div
       role="group"
       aria-label="time travel"
-      className="flex flex-wrap items-center gap-x-2 gap-y-2 text-xs"
+      className="flex flex-col gap-2 text-xs"
     >
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
       <div
         role="group"
         aria-label="as of"
@@ -138,7 +171,7 @@ export function TimeBar() {
       </div>
       <span
         aria-hidden
-        className="mx-1 hidden h-5 w-px self-center bg-border sm:block"
+        className="mx-1 hidden h-5 w-px self-center bg-border lg:block"
       />
       <div
         role="group"
@@ -150,8 +183,9 @@ export function TimeBar() {
           variant="ghost"
           size="xs"
           aria-label="frontier previous Monday"
-          disabled
-          title="the frontier cannot move back"
+          onClick={() => rewind(backMonday)}
+          disabled={backMonday < SIM_START}
+          title={`move the frontier back to ${backMonday} (erases what came after)`}
         >
           « Mon
         </Button>
@@ -159,8 +193,9 @@ export function TimeBar() {
           variant="ghost"
           size="xs"
           aria-label="frontier previous day"
-          disabled
-          title="the frontier cannot move back"
+          onClick={() => rewind(backDay)}
+          disabled={backDay < SIM_START}
+          title={`move the frontier back to ${backDay} (erases what came after)`}
         >
           ‹ day
         </Button>
@@ -199,11 +234,31 @@ export function TimeBar() {
           </Button>
         )}
       </div>
+      </div>
+      {back && (
+        <div
+          role="alertdialog"
+          aria-label="confirm rewind"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 border border-border bg-muted/40 px-3 py-2"
+        >
+          <span>
+            This erases everything after <b className="font-semibold">{back}</b>. Alerts will be sent again when you advance.
+          </span>
+          <span className="ml-auto flex gap-2">
+            <Button size="xs" onClick={confirmBack} disabled={busy}>
+              {busy ? "… rewinding" : "rewind"}
+            </Button>
+            <Button size="xs" variant="ghost" onClick={() => setBack(null)} disabled={busy}>
+              cancel
+            </Button>
+          </span>
+        </div>
+      )}
       {pending && (
         <div
           role="alertdialog"
           aria-label="confirm advance"
-          className="flex basis-full flex-wrap items-center gap-x-4 gap-y-2 border border-border bg-muted/40 px-3 py-2"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 border border-border bg-muted/40 px-3 py-2"
         >
           <span>
             Advance the simulation{" "}
@@ -248,7 +303,7 @@ export function TimeBar() {
       {err && (
         <span
           role="alert"
-          className="basis-full break-all font-bold text-accent-red"
+          className="break-all font-bold text-accent-red"
         >
           ✗ {err}
         </span>
