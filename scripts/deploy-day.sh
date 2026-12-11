@@ -64,7 +64,11 @@ check)
   gh auth status >/dev/null 2>&1 && say "ok   gh logged in" || die "gh not logged in"
   git -C "$ROOT" fetch -q origin
   for b in dev prod; do say "ok   origin/$b = $(git -C "$ROOT" rev-parse --short=7 "origin/$b")"; done
-  if [ "$DRY_RUN" = 1 ]; then say "skip Vercel freeze state and plan (DRY_RUN)"; else "$ROOT/scripts/deploy-freeze.sh" status; fi ;;
+  if [ "$DRY_RUN" = 1 ]; then say "skip Vercel freeze state and plan (DRY_RUN)"; else
+    plan="$(vapi GET "/v2/teams/$(team api)" | jq -r '.billing.plan // "unknown"')"
+    [ "$plan" = pro ] && say "ok   Vercel plan: pro" || die "Vercel plan is '$plan', not pro: upgrade first (docs/deploy-day.md step 0)"
+    "$ROOT/scripts/deploy-freeze.sh" status
+  fi ;;
 
 open)    ext "$ROOT/scripts/deploy-freeze.sh" open ;;
 normal)  ext "$ROOT/scripts/deploy-freeze.sh" normal ;;
@@ -125,6 +129,7 @@ backfill)
   fi
   port=$([ "$arg" = prod ] && echo 10111 || echo 10110); base="http://127.0.0.1:$port"; log="$(mktemp "${TMPDIR:-/tmp}/deploy-day-api.XXXXXX")"
   if [ -n "${REHEARSE_DB:-}" ]; then appenv=local; agent="${AGENT_MODE:-stub}"; else appenv="$arg"; agent="${AGENT_MODE:-live}"; fi
+  ! curl -sf --max-time 2 "$base/api/health" >/dev/null 2>&1 || die "something already answers on $base: stop it first (a leftover backfill server?)"
   (
     cd "$ROOT/api"
     export DATABASE_URL="$url" APP_ENV="$appenv" AGENT_MODE="$agent" DELIVERY_MODE=dry_run
@@ -134,10 +139,10 @@ backfill)
     fi
     exec uv run --no-sync uvicorn app.main:app --host 127.0.0.1 --port "$port"
   ) >"$log" 2>&1 &
-  srv=$!; trap 'pkill -P "$srv" 2>/dev/null || true; kill "$srv" 2>/dev/null || true' EXIT
+  srv=$!; trap 'pkill -P "$srv" 2>/dev/null || true; kill "$srv" 2>/dev/null || true; wait "$srv" 2>/dev/null || true' EXIT
   for i in $(seq 1 40); do curl -sf "$base/api/health" >/dev/null 2>&1 && break; sleep 1; done
   curl -sf "$base/api/health" >/dev/null || { cat "$log" >&2; die "local API did not start"; }
-  say "local API up (agent=$agent, database $(db_name "$url")); log $log"
+  say "local API up (detection=${DETECTION_MODE:-seeded}, auto_approve=${AUTO_APPROVE:-0}, agent=$agent, database $(db_name "$url")); log $log"
   curl -sS --fail --max-time 120 -X POST "$base/api/sim/reset" >/dev/null && say "reset"
   body="$(jq -n --arg to "$to" --argjson ap "$([ "${AUTO_APPROVE:-0}" = 1 ] && echo true || echo false)" '{to:$to,deliver:false} + (if $ap then {auto_approve:true} else {} end)')"
   want="$(jq -nr --arg t "$to" '$t|fromdateiso8601 - 2')"
