@@ -36,7 +36,7 @@ case "$cmd" in
     need; P -f "$ROOT/db/root_causes.sql" >/dev/null; echo "rc.* views loaded" ;;
   reset-state)
     need
-    P -c "TRUNCATE incident_events, alert_deliveries, diagnoses, incident_findings, incidents RESTART IDENTITY CASCADE;
+    P -c "TRUNCATE incident_events, alert_deliveries, diagnoses, incident_findings, incidents, proposals, checks RESTART IDENTITY CASCADE;
           UPDATE sim_state SET frontier = sim_start, updated_at = now();" ;;
   setup)
     need; "$0" load "$arg"; "$0" migrate "$arg"; "$0" oracle "$arg" ;;
