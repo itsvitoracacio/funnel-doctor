@@ -53,6 +53,12 @@ class FakeConn:
                 and r["external_ref"]
             ]  # fmt: skip
             return _Cur(hit[:1])
+        if s.startswith("SELECT payload FROM alert_deliveries"):
+            hit = [
+                r for r in self.deliveries
+                if r["incident_id"] == params[0] and r["channel"] == "slack" and r["status"] in ("sent", "dry_run")
+            ]  # fmt: skip
+            return _Cur(hit[-1:])
         if s.startswith("SELECT 1 FROM alert_deliveries"):
             iid, kind, at, channel, statuses = params
             hit = [

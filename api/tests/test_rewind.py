@@ -31,6 +31,7 @@ KNOWN_APP_TABLES = {
     "alert_deliveries",
     "proposals",
     "checks",
+    "llm_cache",
 }
 
 
@@ -319,3 +320,61 @@ def test_rewind_knows_every_derived_table(conn):  # noqa: F811
     extra = {t for t, _ in sim.clock.RESET_AND_REWIND_EXTRA}
     unknown = tables - SOURCE_TABLES - KNOWN_APP_TABLES - extra
     assert not unknown, f"tables the rewind does not know about: {sorted(unknown)}"
+
+
+def _watch(db, wid, first, status, decided=None, **kw):
+    """A watch item first seen at `first`; `decided` stamps the dismissal or promotion."""
+    db.execute(
+        """INSERT INTO watch_items (id, target, segment_key, segment, where_clause, start_date, n_after, unworked_after,
+               confidence, rationale, status, first_seen_at, last_checked_at, dismissed_at, dismissed_reason,
+               disproved_by_item_id, promoted_at, promoted_incident_id)
+           VALUES (%s, 'sales', %s, '{"conditions": [], "where_text": "x"}', 'x', '2026-06-01', 8, 8, 0.7, 'r', %s,
+               %s, %s, %s, %s, %s, %s, %s)""",
+        (
+            wid,
+            wid,
+            status,
+            first,
+            decided or first,
+            decided if status == "dismissed" else None,
+            kw.get("reason"),
+            kw.get("by"),
+            decided if status == "promoted" else None,
+            kw.get("inc"),
+        ),
+    )
+
+
+def test_a_watch_item_decided_after_the_day_is_suspected_again(clock_conn):  # noqa: F811
+    """A suspected item that was dismissed or promoted after the rewind day goes back to suspected, with the decision
+    fields cleared and the check time pulled back; one decided before the day stays; one first seen later is erased."""
+    sim.advance(clock_conn, utc("2026-08-12T23:59:59Z"), deliver=False)
+    early, late = utc("2026-08-05T10:00:00Z"), utc("2026-08-11T10:00:00Z")
+    _watch(clock_conn, "WCH-901", early, "dismissed", late, reason="worked", by="I1")
+    _watch(clock_conn, "WCH-902", early, "promoted", late, inc="INC-X")
+    _watch(clock_conn, "WCH-903", early, "dismissed", early, reason="worked", by="I2")
+    _watch(clock_conn, "WCH-904", late, "suspected")
+    clock_conn.commit()
+    sim.rewind(clock_conn, utc("2026-08-08T00:00:00Z"))
+    rows = {r["id"]: r for r in clock_conn.execute("SELECT * FROM watch_items").fetchall()}
+    assert "WCH-904" not in rows
+    for wid in ("WCH-901", "WCH-902"):
+        r = rows[wid]
+        assert r["status"] == "suspected"
+        assert (
+            r["dismissed_at"] is None and r["dismissed_reason"] is None and r["disproved_by_item_id"] is None
+        )
+        assert r["promoted_at"] is None and r["promoted_incident_id"] is None
+        assert r["last_checked_at"] <= utc("2026-08-08T23:59:59Z")
+    assert rows["WCH-903"]["status"] == "dismissed" and rows["WCH-903"]["disproved_by_item_id"] == "I2"
+
+
+def test_revert_after_counts_what_it_reverts(clock_conn):  # noqa: F811
+    from app.learning import watch
+
+    first, later = utc("2026-08-05T10:00:00Z"), utc("2026-08-11T10:00:00Z")
+    _watch(clock_conn, "WCH-911", first, "dismissed", later, reason="worked", by="I1")
+    _watch(clock_conn, "WCH-912", first, "suspected")
+    assert watch.revert_after(clock_conn, utc("2026-08-08T00:00:00Z")) == 1
+    assert watch.revert_after(clock_conn, utc("2026-08-08T00:00:00Z")) == 0
+    clock_conn.rollback()
