@@ -43,6 +43,7 @@ const G: Record<string, [string, string]> = {
   refuted: ["✗", "refuted"],
   inconclusive: ["…", "inconclusive"],
   unworked: ["✗", "unworked"],
+  excluded: ["–", "expected non-MQL"],
   monitoring: ["…", "monitoring"],
   archived: ["–", "archived"],
   prevention_breach: ["✗", "prevention breach"],
@@ -86,6 +87,7 @@ const VERDICT_COLOR: Record<string, string> = {
   within_window: "var(--verdict-wip-text)",
   worked: "var(--verdict-ok-text)",
   unworked: "var(--accent-red)",
+  excluded: "var(--muted-foreground)",
   monitoring: "var(--verdict-wip-text)",
   archived: "var(--muted-foreground)",
 };

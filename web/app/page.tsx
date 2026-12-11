@@ -17,6 +17,7 @@ const OUTCOME: Opt[] = [
   { v: "within_window", label: "within window" },
   { v: "worked", label: "worked" },
   { v: "unworked", label: "unworked" },
+  { v: "excluded", label: "expected non-MQL" },
 ];
 const FSTEPS: Opt[] = STEPS.filter((s) => s.id !== "capture").map((s) => ({ v: s.id, label: stepLabel(s.id) }));
 
