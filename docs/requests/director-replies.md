@@ -194,3 +194,30 @@ Nothing new unless S4 or S3 asks. Stay available for fixes; keep PRs under 30 mi
 
 ### Director
 Merge on green CI. Check the count question: totals differ by as-of date (860 at 08-07, 1,187 at 09-30; outcome counts add up).
+
+## Round 9: grouping, trickle causes, free-mail, replay to 2026-10-08
+
+Code cut 04:30, deploy 04:30 to 05:30, rehearsal to 06:00. Contract PR "round 9 contract" adds the outcome `excluded` and edits SPEC section 1 and 3; rebase on `dev` after it merges and run `bun run gen:api`.
+
+### S2 (engine), by 04:15
+
+1. Group incidents by root cause (SPEC 3): 1a by the marketing_ops_changelog change that explains the form outage (both v2 forms in one incident); 2b by the territory change (all its old ADs in one incident); 3a by channel; generic by step and form. Cause and entity stay in their own fields; the title names the group ("2 v2 forms never become MQLs", "MQLs routed to 3 ADs who left the territory").
+2. Findings of the same key attach to the existing incident at any rate (also while it is open after a quiet stretch). The 15-findings rule is for opening only, over a 28-day window (`GENERIC_WINDOW`). If the incident was resolved by a person, a later finding opens a `prevention_breach` incident (same id sequence, `check_id` null in seeded mode). Check the quiet auto-resolve does not close incidents that still receive trickle findings. Backtest 14 and 28 days on the full history; report the incident count for each. Pick 28 unless it opens more than 15 incidents in total. The three known causes must keep their incidents.
+3. Free-mail never-MQLs: a submission with no MQL from a free-mail domain, submitted after the last free-mail MQL (derived from data up to `as_of`; no fixed date in code), gets `mql_created` skipped with the reason "free-mail submissions stopped creating MQLs after <date>; treated as intentional", `health` healthy and `outcome` `excluded`. It opens no incident and counts in no unworked total (monitor, weekly, alerts). Expected at 2026-10-08: 808 unworked, 32 excluded.
+4. Replay end: `SIM_END` becomes 2026-10-09T00:00:00Z (last tick 2026-10-08 23:59:59 UTC) in `constants.py`, the migration default and every place that assumes 2026-10-01 (`routers/events.py`, weekly, `engine/read.py`, the learning oracle). No inputs exist after 2026-09-30; windows close up to 2026-10-07, the status and activity data runs to 2026-10-05. Check the weekly chart's last week turns final and report how counts at 2026-10-08 compare with 2026-09-30.
+5. Tests and `docs/requests/s2-round-9-report.md` with the before and after table for incidents.
+
+### S4 (UI), by 04:15, small
+
+1. The time bar, charts and any date limit end at 2026-10-08. The Monitor chart's last 60 days end there.
+2. Outcome gets the value `excluded` (label "expected non-MQL"): in the filter, the chip and the row panel. Nothing else changes.
+3. Incident titles and the incident panel work when one incident carries several entities (list them in the Entity line, no layout break).
+4. Report in `docs/requests/s4-round-9-report.md`.
+
+### S5, after S2 merges
+
+Backfill targets become 2026-10-09T00:00:00Z for dev; prod stays 2026-08-06. Update `deploy-day.sh`, `docs/deploy-day.md` and the oracle replay date. Confirm through a scratch run.
+
+### S3
+
+The oracle grade replays to 2026-10-09; re-run it after S2 merges and report recall per cause. Nothing else.
