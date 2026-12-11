@@ -1,18 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, XAxis, YAxis } from "recharts";
 import { useApi, useClock } from "@/lib/hooks";
 import type { S } from "@/lib/api";
 import { fmtDt } from "@/lib/time";
 import { H2, L, Load, Muted, State, Title } from "@/components/bits";
 import { Button } from "@/components/ui/button";
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
-
-const config = {
-  reported: { label: "reported", color: "var(--color-muted-foreground)" },
-  corrected: { label: "corrected", color: "var(--color-foreground)" },
-} satisfies ChartConfig;
+import { XmrChart } from "@/components/xmr-chart";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 type Sel = { week: string; series: "reported" | "corrected"; metric: "created" | "worked" };
 
@@ -25,74 +20,42 @@ export default function Weekly() {
 
   return (
     <>
-      <Title sub="reported is the team's report; corrected adds what it misses. click a bar to see the MQLs behind it">weekly</Title>
+      <Title sub="Each dot is a week. Dashed lines are the natural process limits (mean ± 2.66 × the average week-to-week change); a dot outside them, or 8 in a row on one side of the solid center line, is a real change, not noise. Click a dot to see its MQLs.">weekly</Title>
       <Load q={rep} rows={6} empty="no weeks at this time" isEmpty={(d) => d.points.length === 0}>
         {(r) => {
-          const data = r.points.map((p) => ({
-            week: p.week_start,
-            open: p.status === "window_open",
-            reported_created: p.reported?.created ?? null,
-            corrected_created: p.corrected.created,
-            reported_worked: p.reported?.worked ?? null,
-            corrected_worked: p.corrected.worked,
-            reported_pct: p.reported?.worked_pct ?? null,
-            corrected_pct: p.corrected.worked_pct,
-          }));
-          const tick = (w: string) => w.slice(5) + (data.find((d) => d.week === w)?.open ? "…" : "");
-          const bars = (metric: "created" | "worked") =>
-            (["reported", "corrected"] as const).map((series) => (
-              <Bar
-                key={series}
-                dataKey={`${series}_${metric}`}
-                name={series}
-                fill={`var(--color-${series})`}
-                radius={0}
-                cursor="pointer"
-                isAnimationActive={false}
-                onClick={(d) => setSel({ week: (d as unknown as { week: string }).week, series, metric })}
-              >
-                {data.map((d) => (
-                  <Cell key={d.week} fillOpacity={d.open ? 0.35 : 1} />
-                ))}
-              </Bar>
-            ));
-          const axes = (
-            <>
-              <CartesianGrid vertical={false} strokeOpacity={0.4} />
-              <XAxis dataKey="week" tickFormatter={tick} tickLine={false} axisLine={false} fontSize={10} interval="preserveStartEnd" minTickGap={18} />
-              <YAxis tickLine={false} axisLine={false} width={28} fontSize={10} />
-              <ChartTooltip content={<ChartTooltipContent />} />
-            </>
-          );
+          const pts = (metric: "created" | "worked" | "pct") =>
+            r.points.map((p) => ({
+              week: p.week_start,
+              open: p.status === "window_open",
+              reported: p.reported ? (metric === "pct" ? p.reported.worked_pct : p.reported[metric]) : null,
+              corrected: metric === "pct" ? p.corrected.worked_pct : p.corrected[metric],
+            }));
+          const defs = r.definitions as Record<string, string>;
+          const pick = (metric: "created" | "worked") => (week: string, series: "reported" | "corrected") => setSel({ week, series, metric });
           return (
             <>
-              <div className="mt-6 flex gap-4 text-xs">
-                <span><span className="text-muted-foreground">■</span> reported</span>
-                <span><span>■</span> corrected</span>
-                <span className="text-muted-foreground">… = week window still open, bars lighter</span>
+              <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs">
+                {(["reported", "corrected"] as const).map((k) => (
+                  <Tooltip key={k}>
+                    <TooltipTrigger asChild>
+                      <span className="inline-flex cursor-help items-center gap-1.5 underline decoration-dotted underline-offset-4">
+                        <span className="inline-block size-2" style={{ background: `var(--series-${k})` }} />
+                        {k}
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent className="max-w-sm whitespace-pre-wrap text-left">{defs[k]}</TooltipContent>
+                  </Tooltip>
+                ))}
+                <span className="text-muted-foreground">○ hollow dot = week window still open (not in the limits)</span>
+                <span className="text-accent-red">● red = outside limits</span>
+                <span className="text-muted-foreground">◯ ring = 8 in a row on one side</span>
               </div>
               <H2>created per week</H2>
-              <ChartContainer config={config} className="h-44 w-full" role="img" aria-label="created per week, reported vs corrected">
-                <BarChart data={data} margin={{ left: 0, right: 0 }}>
-                  {axes}
-                  {bars("created")}
-                </BarChart>
-              </ChartContainer>
+              <XmrChart points={pts("created")} label="created per week, reported vs corrected" onPick={pick("created")} />
               <H2>worked per week</H2>
-              <ChartContainer config={config} className="h-44 w-full" role="img" aria-label="worked per week, reported vs corrected">
-                <BarChart data={data} margin={{ left: 0, right: 0 }}>
-                  {axes}
-                  {bars("worked")}
-                </BarChart>
-              </ChartContainer>
+              <XmrChart points={pts("worked")} label="worked per week, reported vs corrected" onPick={pick("worked")} />
               <H2>worked %</H2>
-              <ChartContainer config={config} className="h-36 w-full" role="img" aria-label="worked percent per week, reported vs corrected">
-                <LineChart data={data} margin={{ left: 0, right: 8 }}>
-                  {axes}
-                  <Line name="reported" dataKey="reported_pct" stroke="var(--color-reported)" dot={false} strokeWidth={1.5} isAnimationActive={false} connectNulls={false} />
-                  <Line name="corrected" dataKey="corrected_pct" stroke="var(--color-corrected)" dot={false} strokeWidth={1.5} isAnimationActive={false} />
-                </LineChart>
-              </ChartContainer>
+              <XmrChart points={pts("pct")} unit="%" label="worked percent per week, reported vs corrected" />
 
               {sel && (
                 <Drill
@@ -106,17 +69,6 @@ export default function Weekly() {
                 />
               )}
 
-              <H2>definitions</H2>
-              <dl className="space-y-3 text-xs">
-                {Object.entries(r.definitions).map(([k, v]) => (
-                  <div key={k}>
-                    <dt className="font-semibold">{k}</dt>
-                    <dd>
-                      <pre className="whitespace-pre-wrap break-words text-muted-foreground">{v}</pre>
-                    </dd>
-                  </div>
-                ))}
-              </dl>
             </>
           );
         }}
