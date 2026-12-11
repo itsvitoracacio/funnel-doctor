@@ -24,6 +24,9 @@ function Checks({ c }: { c: Record<string, unknown> }) {
   );
 }
 
+const Blurb = ({ children }: { children: React.ReactNode }) => <p className="-mt-1 mb-3 text-xs text-muted-foreground">{children}</p>;
+const Expect = ({ children }: { children: React.ReactNode }) => <span className="ml-3 text-xs text-muted-foreground">{children}</span>;
+
 export default function System() {
   const clock = useClock();
   const health = useApi<S["Health"]>("/api/health");
@@ -53,22 +56,28 @@ export default function System() {
     <>
       <Title sub="health of the system itself, and the simulation clock">system</Title>
 
-      <H2>api</H2>
+      <H2>API health</H2>
+      <Blurb>Whether the API answers, and which environment and version are running.</Blurb>
       <Load q={health} rows={1}>
         {(h) => (
           <div>
-            <State v={h.ok ? "ok" : "failed"} /> <Muted>env</Muted> {h.env} <Muted>version</Muted> {h.version}
+            <State v={h.ok ? "ok" : "failed"} />
+            {!h.ok && <span className="ml-2 font-bold text-accent-red">the API reports a problem</span>} <Muted>env</Muted> {h.env} <Muted>version</Muted> {h.version}
+            <Expect>expected: ok</Expect>
           </div>
         )}
       </Load>
 
-      <H2>simulation</H2>
+      <H2>simulation clock</H2>
+      <Blurb>The simulated date. The frontier is the latest day the engine has processed; as-of views never show anything after it.</Blurb>
       {clock.sim ? (
         <dl className="space-y-0.5">
           <Kv k="start">{fmtDt(clock.sim.sim_start)}</Kv>
           <Kv k="end">{fmtDt(clock.sim.sim_end)}</Kv>
           <Kv k="frontier">
             <span className="font-semibold">{fmtDt(clock.sim.frontier)}</span>
+            {clock.sim.frontier.slice(0, 10) < clock.sim.sim_end.slice(0, 10) && <span className="ml-2 text-muted-foreground">behind the end by {Math.round((Date.parse(clock.sim.sim_end) - Date.parse(clock.sim.frontier)) / 86_400_000)} days</span>}
+            <Expect>expected: at the end once the backfill is done</Expect>
           </Kv>
           <Kv k="tick">{clock.sim.tick_seconds}s (one daily check)</Kv>
         </dl>
@@ -137,9 +146,17 @@ export default function System() {
       >
         heartbeats
       </H2>
+      <Blurb>Scheduled self-checks of the API, the database and the delivery path, newest first.</Blurb>
       <Load q={beats} rows={4} empty="no heartbeats recorded yet" isEmpty={(d) => d.length === 0}>
-        {(rows) => (
+        {(rows) => {
+          const day = rows.filter((b) => Date.now() - Date.parse(b.recorded_at) < 86_400_000);
+          const bad = day.filter((b) => !b.ok).length;
+          return (
           <div className="overflow-x-auto">
+            <div className="mb-2 text-xs">
+              {bad > 0 ? <span className="font-bold text-accent-red">✗ {bad} failed in the last 24 h</span> : <span>✓ 0 failed in the last 24 h</span>} <Muted>({day.length} checks)</Muted>
+              <Expect>expected: 0 failed in the last 24 h</Expect>
+            </div>
             <table className="w-full min-w-[560px] text-left text-xs">
               <thead className="text-muted-foreground">
                 <tr>
@@ -166,7 +183,8 @@ export default function System() {
               </tbody>
             </table>
           </div>
-        )}
+          );
+        }}
       </Load>
     </>
   );
