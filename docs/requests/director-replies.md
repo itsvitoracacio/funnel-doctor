@@ -226,7 +226,7 @@ The oracle grade replays to 2026-10-09; re-run it after S2 merges and report rec
 
 Vitor chose option A. Generic incidents open only for steps that break the system: `capture`, `mql_created`, `routed`, `notified`. Findings at `sales_activity` (and `status_updated`, already excluded) never open or join a generic incident; those rows stay `unworked` in Monitor and in the counts. Keep the 28-day opening window, attach-at-any-rate, `prevention_breach` and the three known-cause incidents as they are. Expected at 2026-10-08 in seeded mode: 6 incidents, in opening order: queue (2026-05-19), list import (2026-05-19), queue (July), 1a, 3a, 2b. Update SPEC section 3 (the sentence on the generic rule), the affected tests, and report the before and after table in `docs/requests/s2-round-9-report.md`. Tell S5 when merged so the scratch run is repeated (expect 6 incidents in seeded mode, 6 in learning mode).
 
-## Round 10: last small changes (code cut 05:35, no new features after)
+## Round 10: last small changes (hard cut 05:45; do items 6, 3 and 5 first, the rest only if time remains and CI is green)
 
 ### S4 (UI), small PRs, merge-ready by 05:30
 
