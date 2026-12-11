@@ -45,17 +45,14 @@ export function XmrChart({
   unit = "",
   label,
   hot = null,
-  onHot,
 }: {
   points: XmrPoint[];
   unit?: string;
   label: string;
   hot?: Hot;
-  onHot?: (h: Hot) => void;
 }) {
   const seriesOp = (s: SeriesKey) => (hot === null || hot === s ? 1 : 0.15);
   const limitOp = (s: SeriesKey) => (hot === null ? 1 : hot === "limits" || hot === s ? 1 : 0.1);
-  const enter = (h: Hot) => ({ onMouseEnter: () => onHot?.(h), onMouseLeave: () => onHot?.(null) });
   const closed = points.filter((p) => !p.open);
   const stats = Object.fromEntries(SERIES.map((s) => [s, xmr(closed.map((p) => ({ week: p.week, v: p[s] })))])) as Record<SeriesKey, Stats | null>;
   const data: Row[] = points.map((p) => {
@@ -91,14 +88,14 @@ export function XmrChart({
         <YAxis tickLine={false} axisLine={false} width={34} fontSize={10} tickFormatter={(v: number) => `${Math.round(v * 10) / 10}${unit}`} />
         <ChartTooltip content={<Tip unit={unit} />} />
         {SERIES.map((s) => (
-          <Line key={`${s}-m`} dataKey={`${s}_mean`} stroke={`var(--series-${s})`} strokeOpacity={limitOp(s)} strokeWidth={1} {...enter("limits")} dot={false} activeDot={false} isAnimationActive={false} legendType="none" tooltipType="none" />
+          <Line key={`${s}-m`} dataKey={`${s}_mean`} stroke={`var(--series-${s})`} strokeOpacity={limitOp(s)} strokeWidth={1} dot={false} activeDot={false} isAnimationActive={false} legendType="none" tooltipType="none" />
         ))}
         {SERIES.flatMap((s) => [
-          <Line key={`${s}-u`} dataKey={`${s}_ucl`} stroke={`var(--series-${s})`} strokeOpacity={0.7 * limitOp(s)} strokeDasharray="4 3" strokeWidth={1} {...enter("limits")} dot={false} activeDot={false} isAnimationActive={false} legendType="none" tooltipType="none" />,
-          <Line key={`${s}-l`} dataKey={`${s}_lcl`} stroke={`var(--series-${s})`} strokeOpacity={0.7 * limitOp(s)} strokeDasharray="4 3" strokeWidth={1} {...enter("limits")} dot={false} activeDot={false} isAnimationActive={false} legendType="none" tooltipType="none" />,
+          <Line key={`${s}-u`} dataKey={`${s}_ucl`} stroke={`var(--series-${s})`} strokeOpacity={0.7 * limitOp(s)} strokeDasharray="4 3" strokeWidth={1} dot={false} activeDot={false} isAnimationActive={false} legendType="none" tooltipType="none" />,
+          <Line key={`${s}-l`} dataKey={`${s}_lcl`} stroke={`var(--series-${s})`} strokeOpacity={0.7 * limitOp(s)} strokeDasharray="4 3" strokeWidth={1} dot={false} activeDot={false} isAnimationActive={false} legendType="none" tooltipType="none" />,
         ])}
         {SERIES.map((s) => (
-          <Line key={s} name={s} dataKey={s} stroke={`var(--series-${s})`} strokeOpacity={seriesOp(s)} strokeWidth={1.5} {...enter(s)} dot={dot(s)} activeDot={false} isAnimationActive={false} connectNulls={false} />
+          <Line key={s} name={s} dataKey={s} stroke={`var(--series-${s})`} strokeOpacity={seriesOp(s)} strokeWidth={1.5} dot={dot(s)} activeDot={false} isAnimationActive={false} connectNulls={false} />
         ))}
       </LineChart>
     </ChartContainer>
