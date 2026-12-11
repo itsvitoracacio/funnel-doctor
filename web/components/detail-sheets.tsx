@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQueryState } from "@/lib/hooks";
 import { EventBody, EventHeader, EventLoaded } from "@/components/event-detail";
-import { IncidentActions, IncidentBody, IncidentHeader, IncidentLoaded } from "@/components/incident-detail";
+import { IncidentBody, IncidentHeader, IncidentLoaded } from "@/components/incident-detail";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 
 const WIDE = "gap-0 overflow-y-auto [scrollbar-gutter:stable] data-[side=right]:w-full data-[side=right]:sm:w-1/2 data-[side=right]:sm:max-w-none";
@@ -58,9 +58,6 @@ export function IncidentSheet() {
                 <>
                   <div className="pr-8">
                     <IncidentHeader i={i} />
-                  </div>
-                  <div className="mt-7 flex items-center gap-2">
-                    <IncidentActions i={i} />
                   </div>
                   <IncidentBody i={i} />
                 </>

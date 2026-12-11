@@ -196,11 +196,12 @@ export function useEvent(id: string | null) {
   return useApi<S["EventDetail"]>(id ? `/api/events/${encodeURIComponent(id)}` : null, { as_of: asOf });
 }
 
-export function When({ k, v }: { k: string; v: React.ReactNode }) {
+export function When({ k, v, sub }: { k: string; v: React.ReactNode; sub?: React.ReactNode }) {
   return (
-    <div>
+    <div className="whitespace-nowrap">
       <div className="text-[10px] uppercase leading-none tracking-wide text-muted-foreground">{k}</div>
       <div className="mt-1.5 text-xs leading-none tabular-nums">{v}</div>
+      {sub !== undefined && <div className="mt-1.5 text-[11px] leading-none text-muted-foreground">{sub}</div>}
     </div>
   );
 }
