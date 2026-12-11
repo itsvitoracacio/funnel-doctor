@@ -38,7 +38,7 @@ proposals = investigate(conn, snapshot, CutResult(fresh, None, res.unexplained, 
 
 - `explained` should hold the inputs covered by an active check plus failed `capture`. Leave `mql_created` failures out: the catalog has a "submission without MQL" template, so a missing MQL is something the loop has to be able to learn about.
 - Investigate each distinct `cut_key` once. `search_cuts` returns the same cut every day while it grows.
-- A proposal with `scoped=False` and no check is the fallback after a model failure or the 10 s cutoff (cut in `scope`). Do not mark that cut as seen: try it again on the next tick. `tests/test_oracle.py` does it three times at most.
+- A proposal with `scoped=False` and no check is the fallback after a model failure or the 12 s cutoff (cut in `scope`). Do not mark that cut as seen: try it again on the next tick. `tests/test_oracle.py` does it three times at most.
 - `res.best_partial` with no scoped cut: `investigate(...)` returns one `scoped=False` proposal carrying the best partial cut.
 - Ids are drafts (`PRP-DRAFT-n`, `CHK-DRAFT-n`); you assign the real ones, `incident_id`, `proposal_id` on the check, and `monitoring`.
 - `AGENT_MODE=stub` and `cache_only` never call a model: a deterministic matcher picks the catalog template with the fewest false positives that covers the cut.

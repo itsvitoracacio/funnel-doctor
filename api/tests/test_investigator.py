@@ -212,3 +212,13 @@ def test_cut_key_is_order_free(world):
     c = world[2].cuts[0].cut
     flipped = c.model_copy(update={"conditions": list(reversed(c.conditions))})
     assert cut_key(c) == cut_key(flipped)
+
+
+def test_empty_parameters_mean_unrestricted(world):
+    p, _ = _live(world, params_json='{"channel": ""}')
+    assert p.check.params == {} and p.backtest.caught > 0
+
+
+def test_a_too_narrow_parameter_falls_back_to_unrestricted(world):
+    p, _ = _live(world, params_json='{"channel": "#mql-na"}')  # the broken channel is #mql-emea
+    assert p.check.params == {} and p.backtest.caught >= world[2].cuts[0].cut.support

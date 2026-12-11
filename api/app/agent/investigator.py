@@ -5,7 +5,7 @@ A LangGraph graph states hypotheses for one cut, verifies them with read-only lo
 choice against the data: a check that does not cover the cut is dropped. The model never touches a number the
 system computes.
 
-Modes (`AGENT_MODE`): `live` calls the model, with a 10 s cutoff per cut; a failure or timeout falls back to an
+Modes (`AGENT_MODE`): `live` calls the model, with a 12 s cutoff per cut; a failure or timeout falls back to an
 unscoped proposal that proposes nothing. `stub` and `cache_only` never call a model: a deterministic matcher picks
 the catalog template that best covers the cut. Every live call is traced with tags `proposal`, `incident_id`, `env`.
 """
@@ -33,7 +33,7 @@ from app.config import get_settings
 from app.learning.cuts import ScopedCut
 from app.schemas import Backtest, Check, Cut, Hypothesis, Lookup, Proposal, ProposalPart
 
-INVESTIGATE_TIMEOUT_S = 10
+INVESTIGATE_TIMEOUT_S = 12
 MAX_TOOL_ROUNDS = 1
 MIN_COVERAGE = 0.8  # a check must flag at least this share of the cut's unexplained inputs
 MAX_WORKERS = 4
@@ -51,14 +51,14 @@ inconclusive) and the evidence in one short sentence citing the lookups you ran.
 ignores by policy (low fit, existing customers) is not a failure: say so, and mark its hypotheses refuted or inconclusive.
 - template_id and params_json: the catalog template that would have flagged the slice, with parameter values \
 as a JSON object. The backtest table shows each check's coverage; use try_check to test other parameters; it reports how many inputs \
-the check flags inside and outside the slice. Leave template_id empty when no template fits.
+the check flags inside and outside the slice. Leave template_id empty when no template fits. Leave parameters empty unless the backtest shows false positives that a parameter would remove; never restrict a check to a value you saw in only a few sample rows.
 - check_name: a short name for the check.
 - prevention: one sentence on what the check watches for.
 - fix_description (one sentence) and fix_request_text (under 60 words): the fix someone outside the system must make, \
 and the message to send to the owning team (what is broken, what to change, how many leads are affected: use the \
 number given).
 
-Be brief everywhere: the answer has a 10 second budget.
+Be brief everywhere: the answer has a 12 second budget.
 
 Rules: every claim comes from the slice, the lookups or the catalog. Do not invent identifiers. Do not state dollar \
 values or deadlines. Request every lookup you need in one step (parallel calls); lookups show data up to the \
@@ -219,6 +219,7 @@ def _investigation_tools(
             return json.dumps({"error": f"unknown template_id {template_id!r}", "known": sorted(templates)})
         try:
             params = json.loads(params_json or "{}")
+            params = {k: v for k, v in params.items() if v not in ("", None)}  # empty means unrestricted
             bad = sorted(set(params) - set(t.params))
             if bad:
                 return json.dumps({"error": f"unknown params {bad}", "declared": t.params})
@@ -348,6 +349,10 @@ def _assemble(
         t = templates[template_id]
         flagged = _evaluate(t, snapshot, {**_defaults(t), **params})
         inside = len(set(flagged) & set(scoped.item_ids))
+        if params and (not scoped.item_ids or inside / len(scoped.item_ids) < MIN_COVERAGE):
+            params = {}  # the model narrowed the check too far (e.g. to one form seen in a sample row): try it unrestricted
+            flagged = _evaluate(t, snapshot, _defaults(t))
+            inside = len(set(flagged) & set(scoped.item_ids))
         if scoped.item_ids and inside / len(scoped.item_ids) >= MIN_COVERAGE:
             backtest = _backtest(flagged, rows, snapshot, as_of)
             check = Check(
@@ -525,7 +530,7 @@ class LiveInvestigator:
             params = {}
         t = templates.get(plan.template_id)
         if t is not None:
-            params = {k: v for k, v in params.items() if k in t.params}
+            params = {k: v for k, v in params.items() if k in t.params and v not in ("", None)}
         return _assemble(
             n,
             scoped,
