@@ -260,3 +260,14 @@ Round 10 was cut to three items and the panels were left out by mistake. They co
 5. Report in `docs/requests/s4-round-11-report.md`: each item done, partial or skipped.
 
 Not in this round: the "agentic owner" and generic solution text, and the left-nav fade. I will ask Vitor about both.
+
+## Round 11b (S2 only): fill the empty row-panel fields
+
+No contract change. S4's panel already reads these from the lookup result rows in `steps_detail` when they are present, so S2 only adds the values to the lookups (`schemas.py` stays untouched; if a field truly needs a new schema field, stop and ask the director).
+
+1. Contact `first_name` and `last_name`, where the trace says the contact is read.
+2. `current_owner` and `owner_at_mql` (account owner now, and at the MQL date).
+3. `source` (form_submissions.source) and `status_today` (mql_events.status_today).
+4. `assigned_by` from routing_log; when the routing lookup is empty, say so in the lookup instead of omitting it.
+
+Add a test for each field. Report in `docs/requests/s2-round-11-report.md`. PR into `dev`, merge-ready when CI is green.
