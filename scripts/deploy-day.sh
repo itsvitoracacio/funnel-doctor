@@ -4,7 +4,7 @@
 #   scripts/deploy-day.sh check                 read-only: tools, secrets by name, branch heads, freeze state
 #   scripts/deploy-day.sh open                  Vercel: dev and prod always build (deploy-freeze.sh open)
 #   scripts/deploy-day.sh db <dev|prod>         Neon: scripts/db.sh setup (reload source tables, migrate, oracle views)
-#   scripts/deploy-day.sh detection <mode>      Vercel: DETECTION_MODE=<seeded|learning> on the API project, dev and prod
+#   scripts/deploy-day.sh detection <mode> [dev|prod|both]   Vercel: DETECTION_MODE=<seeded|learning> on the API project (default both)
 #   scripts/deploy-day.sh deploy <dev|prod>     Vercel: deploy hook on both projects, then wait until the new commit serves
 #   scripts/deploy-day.sh backfill <dev|prod>   Neon: reset, then advance with deliver=false, from a local API (see docs/deploy-day.md)
 #   scripts/deploy-day.sh verify <dev|prod>     deep health must answer 200; prints env, version and the database
@@ -80,9 +80,11 @@ db)
   else say "  would run: scripts/db.sh setup <NEON_$(echo "$arg" | tr a-z A-Z)_URL>"; fi ;;
 
 detection)
-  case "$arg" in seeded|learning) ;; *) die "usage: $0 detection <seeded|learning>" ;; esac
-  prod_gate prod
+  case "$arg" in seeded|learning) ;; *) die "usage: $0 detection <seeded|learning> [dev|prod|both]" ;; esac
+  which="${3:-both}"; case "$which" in dev|prod|both) ;; *) die "third argument is dev, prod or both" ;; esac
+  [ "$which" = dev ] || prod_gate prod
   for e in dev prod; do
+    [ "$which" = both ] || [ "$which" = "$e" ] || continue
     if [ "$DRY_RUN" = 1 ]; then say "  would run: vercel env add DETECTION_MODE=$arg on funnel-doctor-api [$e]"; continue; fi
     if [ "$e" = prod ]; then printf %s "$arg" | (cd "$ROOT/api" && bunx vercel env add DETECTION_MODE --environment production --force --yes >/dev/null)
     else printf %s "$arg" | (cd "$ROOT/api" && bunx vercel env add DETECTION_MODE --environment preview --git-branch dev --force --yes >/dev/null); fi
@@ -163,9 +165,9 @@ verify)
   env_arg "$arg"; a="$(api_url "$arg")"
   if [ "$DRY_RUN" = 1 ]; then say "  would run: POST $a/api/health/deep?source=manual (must be 200), GET /api/health, GET $(web_url "$arg")/"; exit 0; fi
   code="$(curl -sS --max-time 30 -o /tmp/deploy-day-deep.json -w '%{http_code}' -X POST "$a/api/health/deep?source=manual")"
-  jq -c '{ok,env,checks:(.checks|map_values(.ok))}' /tmp/deploy-day-deep.json 2>/dev/null || cat /tmp/deploy-day-deep.json
+  jq -c '{ok,env:.checks.env,checks:(.checks|map_values(.ok))}' /tmp/deploy-day-deep.json 2>/dev/null || cat /tmp/deploy-day-deep.json
   [ "$code" = 200 ] || die "deep health $code"
-  [ "$(jq -r .env.app_env /tmp/deploy-day-deep.json)" = "$arg" ] || die "env.app_env is not $arg"
+  [ "$(jq -r .checks.env.app_env /tmp/deploy-day-deep.json)" = "$arg" ] || die "env.app_env is not $arg"
   say "ok   deep health 200 on $arg; version $(curl -sS --max-time 20 "$a/api/health" | jq -r .version); web $(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "$(web_url "$arg")/")" ;;
 
 watchdog)
