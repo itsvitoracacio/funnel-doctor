@@ -113,7 +113,17 @@ export function LoopTab({ i }: { i: S["IncidentDetail"] }) {
     <>
       <Box title="scope">
         {!i.proposal_id ? (
-          <div className="text-xs text-muted-foreground">– no proposal for this incident</div>
+          // Seeded mode: no proposal, so the scope is the pattern of the incident's own affected items. A dash until there is one.
+          i.scope ? (
+            <div className="space-y-2">
+              <div className="text-sm font-semibold leading-snug">{condText(i.scope.conditions)}</div>
+              <div className="text-xs leading-snug">
+                {i.scope.support} of the {i.scope.total} inputs that match went unworked.
+              </div>
+            </div>
+          ) : (
+            <div className="text-xs text-muted-foreground">–</div>
+          )
         ) : !p ? (
           <div className="text-xs text-muted-foreground">{q.error ? `✗ ${q.error}` : "… loading"}</div>
         ) : !p.scoped || !p.scope ? (
