@@ -22,7 +22,9 @@ Severity = Literal["critical", "high", "medium"]
 RowHealth = Literal[
     "healthy", "failed"
 ]  # did a process step break (capture to sales_activity, plus any added check)?
-RowOutcome = Literal["within_window", "worked", "unworked"]  # did the status move off MQL within the window?
+RowOutcome = Literal[
+    "within_window", "worked", "unworked", "excluded"
+]  # did the status move off MQL within the window?
 IncidentStatus = Literal["open", "acknowledged", "resolved", "monitoring", "archived"]
 IncidentKind = Literal["incident", "prevention_breach"]
 

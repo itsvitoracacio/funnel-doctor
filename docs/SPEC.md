@@ -29,7 +29,7 @@ An input is a form submission or a list-import MQL. The system checks every inpu
 - `failed_step` = the first failed step in order. The item's `cause_id` and incident come from it.
 - Two table columns, computed from the steps (`EventSummary.health` and `.outcome`):
   - Health: `failed` when capture, mql_created, routed, notified or sales_activity failed (or an added check failed); otherwise `healthy`.
-  - Outcome: `worked` (status moved off MQL within the window), `unworked` (it did not, or the input never became an MQL), `within_window` (still open).
+  - Outcome: `worked` (status moved off MQL within the window), `unworked` (it did not, or the input never became an MQL), `within_window` (still open), `excluded` (an input that was expected not to become an MQL: a free-mail submission after the date free-mail contacts stopped creating MQLs, derived from the data as of `as_of`; it is healthy and is not counted as unworked).
 - The legacy three-way `verdict` stays in the API (`failed`, `in_progress`, `healthy`) for the activity chart.
 
 ## 2. Time: a virtual clock and a frontier
@@ -56,10 +56,11 @@ A rule is a pure function `evaluate(conn, as_of) -> list[Finding]` (`app/engine/
 
 Work logged inside the response window with the status never updated is a pending fix (cause 5), not an alert: the weekly `corrected` series counts it as worked, and no incident opens for it. An item with no activity and no status change still alerts.
 
-The generic rule opens an incident only at 15+ findings for the same entity within 7 days (`GENERIC_MIN_FINDINGS` in `engine/runner.py`), so a single stray failure does not page anyone. Specific rules open on the first finding.
+The generic rule opens an incident only at 15+ findings for the same entity within 28 days (`GENERIC_MIN_FINDINGS` in `engine/runner.py`), so a single stray failure does not page anyone. Specific rules open on the first finding.
 
 ### Incidents
 
+- Incidents group by root cause: 1a by the changelog change (one incident for both v2 forms), 2b by the territory change (one incident for all its old ADs), 3a by channel, generic by step and form. Findings of the same key attach to the existing incident at any rate; the 15-findings rule applies only to opening, and its window is 28 days. A finding that arrives after a person resolved the incident opens a `prevention_breach` incident linked to it.
 - One incident per `(cause_id, entity_key)` episode. Findings attach to it (`incident_findings`); count and value at any `as_of` = findings with `found_at <= as_of`.
 - Incident ids are `INC-001` to `INC-999`, a single sequence in order of opening (prevention breaches included). Cause and entity are separate fields.
 - `opened_at` = the tick at which the first finding was seen. Status is derived from timestamps, never stored: after `resolved_at <= as_of` it is `monitoring` until `monitoring_until` and `archived` after it (or plain `resolved` when no prevention check is live); else `acknowledged` if `acknowledged_at <= as_of`; else `open`. `acknowledged_by` and `resolved_by` hold the name typed in the browser.

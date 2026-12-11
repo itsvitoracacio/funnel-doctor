@@ -2086,7 +2086,8 @@
             "enum": [
               "within_window",
               "worked",
-              "unworked"
+              "unworked",
+              "excluded"
             ],
             "title": "Outcome",
             "description": "worked = status moved off MQL within the window; unworked = it did not (or the input never became an MQL); within_window = still open"
@@ -2365,7 +2366,8 @@
             "enum": [
               "within_window",
               "worked",
-              "unworked"
+              "unworked",
+              "excluded"
             ],
             "title": "Outcome",
             "description": "worked = status moved off MQL within the window; unworked = it did not (or the input never became an MQL); within_window = still open"

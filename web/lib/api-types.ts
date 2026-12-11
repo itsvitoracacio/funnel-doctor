@@ -742,7 +742,7 @@ export interface components {
              * @description worked = status moved off MQL within the window; unworked = it did not (or the input never became an MQL); within_window = still open
              * @enum {string}
              */
-            outcome: "within_window" | "worked" | "unworked";
+            outcome: "within_window" | "worked" | "unworked" | "excluded";
             /** Failed Step */
             failed_step?: ("capture" | "mql_created" | "routed" | "notified" | "sales_activity" | "status_updated") | null;
             /**
@@ -828,7 +828,7 @@ export interface components {
              * @description worked = status moved off MQL within the window; unworked = it did not (or the input never became an MQL); within_window = still open
              * @enum {string}
              */
-            outcome: "within_window" | "worked" | "unworked";
+            outcome: "within_window" | "worked" | "unworked" | "excluded";
             /** Failed Step */
             failed_step?: ("capture" | "mql_created" | "routed" | "notified" | "sales_activity" | "status_updated") | null;
             /**
