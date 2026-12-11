@@ -114,7 +114,12 @@ def reset(conn: psycopg.Connection) -> SimState:
     and returns the frontier to sim_start. Source tables and heartbeats are untouched."""
     conn.commit()
     conn.execute("SELECT frontier FROM sim_state WHERE id = 1 FOR UPDATE")
-    conn.execute(f"TRUNCATE {', '.join(DERIVED_TABLES)} RESTART IDENTITY CASCADE")
+    extra = [
+        t
+        for t, _ in RESET_AND_REWIND_EXTRA
+        if conn.execute("SELECT to_regclass(%s) AS t", (t,)).fetchone()["t"]
+    ]
+    conn.execute(f"TRUNCATE {', '.join((*DERIVED_TABLES, *extra))} RESTART IDENTITY CASCADE")
     conn.execute("UPDATE sim_state SET frontier = sim_start, updated_at = now() WHERE id = 1")
     conn.commit()
     return get_state(conn)
