@@ -398,6 +398,42 @@ class Proposal(BaseModel):
     trace_url: str | None = Field(default=None, description="LangSmith run URL")
 
 
+class WatchSegment(Cut):
+    """A segment found by the learning loop (SPEC 12, step 3). Same shape as a proposal scope.
+
+    `conditions` hold the WHERE clause as one entry per condition (`value` reads like "D, none" or "not P1"; up to
+    three). `support` = unworked inputs from the start date on, `total` = all inputs of the segment from that date,
+    `purity` = support / total, `starts_at` = the start date, `chance_matches` = 0 (the method does not shuffle).
+    """
+
+    where_text: str = Field(
+        description="The segment as a plain sentence, e.g. 'fit tier is D or none; priority is not P1'"
+    )
+
+
+class WatchItem(BaseModel):
+    """A segment under watch (SPEC 12, step 4). `suspected` until plain code dismisses or promotes it."""
+
+    id: str = Field(description="WCH-001 ...")
+    segment: WatchSegment
+    start_date: date = Field(description="Earliest date from which every input of the segment is unworked")
+    n_after: int = Field(description="Inputs of the segment from the start date on")
+    unworked_after: int = Field(description="Of those, how many were not worked by sales")
+    share_before: float | None = Field(
+        default=None,
+        description="Share of the segment's inputs before the start date that were unworked; null = none",
+    )
+    confidence: float = Field(description="The rater's 0 to 1 score for a real, deliberate pattern")
+    rationale: str
+    status: Literal["suspected", "promoted", "dismissed"]
+    first_seen_at: datetime
+    last_checked_at: datetime
+    dismissed_at: datetime | None = None
+    dismissed_reason: str | None = None
+    disproved_by_item_id: str | None = Field(default=None, description="The worked input that dismissed it")
+    promoted_incident_id: str | None = None
+
+
 class ProposalDecision(BaseModel):
     actor: str
     part: Literal["prevention", "fix"] | None = Field(

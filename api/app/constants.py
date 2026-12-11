@@ -18,3 +18,9 @@ FREEMAIL_DOMAINS = ("gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "pro
 
 # Regression oracle: the detection rules must reproduce these counts of items (db/root_causes.sql, rc.flag_long).
 ORACLE_CAUSE_COUNTS = {"1a": 48, "2b": 28, "3a": 61}
+
+# Learning mode, segment method (SPEC 12 steps 3 and 4).
+WATCH_MIN = 5  # inputs after its start date before a segment can be listed
+WATCH_CONFIDENCE = 0.5  # the rater's score a segment needs to go on the watchlist
+PROMOTE_MIN = 15  # unworked inputs after its start date before a watch item opens an incident
+OVERLAP_DROP = 0.85  # a segment that shares this much with a kept one is dropped

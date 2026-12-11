@@ -398,6 +398,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/watchlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Watchlist */
+        get: operations["list_watchlist_api_watchlist_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1338,6 +1355,114 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /**
+         * WatchItem
+         * @description A segment under watch (SPEC 12, step 4). `suspected` until plain code dismisses or promotes it.
+         */
+        WatchItem: {
+            /**
+             * Id
+             * @description WCH-001 ...
+             */
+            id: string;
+            segment: components["schemas"]["WatchSegment"];
+            /**
+             * Start Date
+             * Format: date
+             * @description Earliest date from which every input of the segment is unworked
+             */
+            start_date: string;
+            /**
+             * N After
+             * @description Inputs of the segment from the start date on
+             */
+            n_after: number;
+            /**
+             * Unworked After
+             * @description Of those, how many were not worked by sales
+             */
+            unworked_after: number;
+            /**
+             * Share Before
+             * @description Share of the segment's inputs before the start date that were unworked; null = none
+             */
+            share_before?: number | null;
+            /**
+             * Confidence
+             * @description The rater's 0 to 1 score for a real, deliberate pattern
+             */
+            confidence: number;
+            /** Rationale */
+            rationale: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "suspected" | "promoted" | "dismissed";
+            /**
+             * First Seen At
+             * Format: date-time
+             */
+            first_seen_at: string;
+            /**
+             * Last Checked At
+             * Format: date-time
+             */
+            last_checked_at: string;
+            /** Dismissed At */
+            dismissed_at?: string | null;
+            /** Dismissed Reason */
+            dismissed_reason?: string | null;
+            /**
+             * Disproved By Item Id
+             * @description The worked input that dismissed it
+             */
+            disproved_by_item_id?: string | null;
+            /** Promoted Incident Id */
+            promoted_incident_id?: string | null;
+        };
+        /**
+         * WatchSegment
+         * @description A segment found by the learning loop (SPEC 12, step 3). Same shape as a proposal scope.
+         *
+         *     `conditions` hold the WHERE clause as one entry per condition (`value` reads like "D, none" or "not P1"; up to
+         *     three). `support` = unworked inputs from the start date on, `total` = all inputs of the segment from that date,
+         *     `purity` = support / total, `starts_at` = the start date, `chance_matches` = 0 (the method does not shuffle).
+         */
+        WatchSegment: {
+            /**
+             * Conditions
+             * @description At most two
+             */
+            conditions: components["schemas"]["CutCondition"][];
+            /**
+             * Support
+             * @description Unworked inputs inside the cut
+             */
+            support: number;
+            /**
+             * Total
+             * @description All inputs inside the cut, since its start date
+             */
+            total: number;
+            /** Purity */
+            purity: number;
+            /**
+             * Starts At
+             * @description First unworked input of the cut
+             */
+            starts_at?: string | null;
+            /**
+             * Chance Matches
+             * @description Pure cuts of the same size found when the unworked labels are shuffled (false-discovery count)
+             */
+            chance_matches: number;
+            /**
+             * Where Text
+             * @description The segment as a plain sentence, e.g. 'fit tier is D or none; priority is not P1'
+             */
+            where_text: string;
+        };
         /** WeekCounts */
         WeekCounts: {
             /** Created */
@@ -2128,6 +2253,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Proposal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_watchlist_api_watchlist_get: {
+        parameters: {
+            query?: {
+                as_of?: string | null;
+                status?: ("suspected" | "promoted" | "dismissed") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchItem"][];
                 };
             };
             /** @description Validation Error */

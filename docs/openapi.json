@@ -1352,6 +1352,81 @@
           }
         }
       }
+    },
+    "/api/watchlist": {
+      "get": {
+        "tags": [
+          "learning"
+        ],
+        "summary": "List Watchlist",
+        "operationId": "list_watchlist_api_watchlist_get",
+        "parameters": [
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "suspected",
+                    "promoted",
+                    "dismissed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WatchItem"
+                  },
+                  "title": "Response List Watchlist Api Watchlist Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3660,6 +3735,195 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "WatchItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "WCH-001 ..."
+          },
+          "segment": {
+            "$ref": "#/components/schemas/WatchSegment"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date",
+            "description": "Earliest date from which every input of the segment is unworked"
+          },
+          "n_after": {
+            "type": "integer",
+            "title": "N After",
+            "description": "Inputs of the segment from the start date on"
+          },
+          "unworked_after": {
+            "type": "integer",
+            "title": "Unworked After",
+            "description": "Of those, how many were not worked by sales"
+          },
+          "share_before": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Before",
+            "description": "Share of the segment's inputs before the start date that were unworked; null = none"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence",
+            "description": "The rater's 0 to 1 score for a real, deliberate pattern"
+          },
+          "rationale": {
+            "type": "string",
+            "title": "Rationale"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "suspected",
+              "promoted",
+              "dismissed"
+            ],
+            "title": "Status"
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First Seen At"
+          },
+          "last_checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Checked At"
+          },
+          "dismissed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dismissed At"
+          },
+          "dismissed_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dismissed Reason"
+          },
+          "disproved_by_item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disproved By Item Id",
+            "description": "The worked input that dismissed it"
+          },
+          "promoted_incident_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Promoted Incident Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "segment",
+          "start_date",
+          "n_after",
+          "unworked_after",
+          "confidence",
+          "rationale",
+          "status",
+          "first_seen_at",
+          "last_checked_at"
+        ],
+        "title": "WatchItem",
+        "description": "A segment under watch (SPEC 12, step 4). `suspected` until plain code dismisses or promotes it."
+      },
+      "WatchSegment": {
+        "properties": {
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/CutCondition"
+            },
+            "type": "array",
+            "title": "Conditions",
+            "description": "At most two"
+          },
+          "support": {
+            "type": "integer",
+            "title": "Support",
+            "description": "Unworked inputs inside the cut"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "All inputs inside the cut, since its start date"
+          },
+          "purity": {
+            "type": "number",
+            "title": "Purity"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At",
+            "description": "First unworked input of the cut"
+          },
+          "chance_matches": {
+            "type": "integer",
+            "title": "Chance Matches",
+            "description": "Pure cuts of the same size found when the unworked labels are shuffled (false-discovery count)"
+          },
+          "where_text": {
+            "type": "string",
+            "title": "Where Text",
+            "description": "The segment as a plain sentence, e.g. 'fit tier is D or none; priority is not P1'"
+          }
+        },
+        "type": "object",
+        "required": [
+          "conditions",
+          "support",
+          "total",
+          "purity",
+          "chance_matches",
+          "where_text"
+        ],
+        "title": "WatchSegment",
+        "description": "A segment found by the learning loop (SPEC 12, step 3). Same shape as a proposal scope.\n\n`conditions` hold the WHERE clause as one entry per condition (`value` reads like \"D, none\" or \"not P1\"; up to\nthree). `support` = unworked inputs from the start date on, `total` = all inputs of the segment from that date,\n`purity` = support / total, `starts_at` = the start date, `chance_matches` = 0 (the method does not shuffle)."
       },
       "WeekCounts": {
         "properties": {
