@@ -142,3 +142,55 @@ Report in `docs/requests/s4-round-7-report.md`, listing each numbered item as do
 
 ### Director
 Merge each PR on green CI. Vercel stays frozen. Deploy only after S4 and S2 are merged or 01:30, whichever comes first.
+
+## Round 8: second review, new deadline
+
+Vitor presents at 06:00 on 2026-12-11 (UTC-3). It is about 02:05. Code cut: 04:00. Deploy 04:00 to 05:15. Rehearsal 05:15 to 06:00. Small PRs, merged as they go green. Nothing deploys before the director says go.
+
+### S4 (UI): checked with Interceptor captures this time, one capture per numbered item
+
+Navigation and layout
+1. The sidebar collapse button sits on the same row as the "Funnel Doctor" name, aligned right. Collapsed, the sidebar shows only the logo icon where the name was.
+2. The main element has too much bottom padding; reduce it to normal page padding.
+3. The whole page scrolls (not only the table body). Table header rows are sticky at the top of the viewport while the page scrolls, on every table.
+4. Hovering a column header colors the whole header cell, using the shared hover token.
+
+Monitor chart
+5. A clipped outlier column reads clearly as clipped: a visible break near the top and the true number labeled; nothing may draw taller than the plot. Day labels and bars take no focus outline when clicked (remove the gray outline on the chart and its labels). The "last 60 days" label sits above the chart, right-aligned. The legend sits apart from the chart.
+
+Incidents table
+6. Opened is the first column. In the Incident cell, the INC id and step come first, highlighted; the incident name sits below in the muted style. Header cell width and height match Monitor. The SLA cell shows time left or over under the next-step label.
+7. A filter that matches nothing keeps the table headers and shows "0 incidents" under them.
+
+Weekly
+8. Series tooltips explain in plain language; no SQL. Dots and rings in the legend look different, matching the chart. No verification section under the charts. Dots are not clickable: no focus outline, no navigation. Hover on a dot shows "Week of …" with reported and corrected values. Hovering a series keeps it bright and dims the other series, the limit lines and the bands, and the reverse.
+
+Incident panel header
+9. Row 1: incident name as the heading, severity chip, status chip, close X (nothing else). Row 2 left: "Incident" with the INC id, items count, value at stake; row 2 right: Acknowledge and Resolve buttons, smaller font. Row 3: Opened, Acknowledge by, Resolve by (each with its time-left or over line). Row 4: Acknowledged under Acknowledge by, Resolved under Resolve by, each with the person. Remove the "Actions applied at the simulation frontier" text.
+
+Proposal tab (plain language everywhere; every number says what it counts)
+10. Scope card: the condition reads as a sentence ("Contact has no account"). Support reads "15 of 137 unexplained inputs match" (or the real meaning from the data; check `Cut` in `schemas.py` and `docs/SPEC.md` section 12). Purity and chance matches get one plain line each. The card has no "proposed" badge (a scope is not proposed). Runner-up conditions show with their support and a one-line reason they ranked lower.
+11. Prevention card: show the template as a heading, its name in words (not codes like NHK001 or `account_without_owner`), what it flags, "would have flagged N rows"; backtest as "caught X of Y known bad rows; Z false alarms; flags on average N days before the sales team noticed" (use the real fields from `Backtest`; label exactly what each means). Its status badge is "internal, proposed" with the number of rows it applies to in words.
+12. Fix card: owner, status and the number of affected rows in words, plus the request text. The empty "obvious" check (string length and input length) is not shown as a proposal.
+13. Affected sample rows are not clickable; only "See all in Monitor" is.
+14. Timeline: each entry's JSON detail sits below its title, one property per line, monospace. Alert deliveries become a table: time column, alert type column, destination (channel or email) column, status; spaced apart. Every tab card gets enough bottom padding under its heading and the first row does not touch the heading when hovered.
+
+Report each numbered item as done, partial or skipped in `docs/requests/s4-round-8-report.md`.
+
+### S3 (cuts): by 03:15, small
+
+1. Structural conditions beat attribute conditions: when two cuts tie on coverage and purity, prefer the one on a structural feature (has an account, has an owner, has a contact, a missing field) over one on an attribute value (status, tier, segment). Concretely: "has_account = false" must win over "status = none" when both explain the same rows. Add the unit test with exactly that case, and re-run the oracle grade.
+2. Write two plain sentences each for support, purity, chance matches and runner-up ranking in `docs/requests/s3-round-8-report.md` so S4 can use the meaning verbatim. Name the exact fields.
+
+### S2 (API)
+
+Nothing new unless S4 or S3 asks. Stay available for fixes; keep PRs under 30 minutes.
+
+### S5 (deploy)
+
+1. Re-read `docs/deploy-day.md` against `dev` as it is now and list anything stale in `docs/requests/s5-round-8-report.md`.
+2. Check whether Vercel Pro is active on both projects through the API (read only). Report yes or no.
+3. Prepare, do not run, every deploy step. The director gives the go at 04:00.
+
+### Director
+Merge on green CI. Check the count question: totals differ by as-of date (860 at 08-07, 1,187 at 09-30; outcome counts add up).
