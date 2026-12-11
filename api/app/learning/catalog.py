@@ -303,19 +303,6 @@ def _customer(snap, item, p):
 
 # ---------------------------------------------------------------- sales_activity and status_updated
 @_register(
-    "no_sales_activity",
-    "No sales activity in the window",
-    "sales_activity",
-    "The response window closed with no activity on the contact and no status change.",
-    {"form_id": "restrict to one form", "owner": "restrict to one owner"},
-)
-def _no_activity(snap, item, p):
-    if _window_closed(snap, item) and not _activity(snap, item) and not _status_moved(snap, item):
-        return "Nobody logged activity on this contact within the window."
-    return None
-
-
-@_register(
     "activity_without_status_update",
     "Activity logged but status not updated",
     "status_updated",
@@ -325,19 +312,6 @@ def _no_activity(snap, item, p):
 def _activity_no_status(snap, item, p):
     if _window_closed(snap, item) and _activity(snap, item) and not _status_moved(snap, item):
         return "Work was logged but the status stayed MQL."
-    return None
-
-
-@_register(
-    "status_not_updated",
-    "Status not updated in the window",
-    "status_updated",
-    "The status is still MQL when the response window closes.",
-    {"form_id": "restrict to one form", "owner": "restrict to one owner"},
-)
-def _status_not_updated(snap, item, p):
-    if _window_closed(snap, item) and not _status_moved(snap, item):
-        return "The status never moved off MQL within the window."
     return None
 
 
