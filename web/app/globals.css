@@ -146,3 +146,10 @@
 /* Placeholder shown before hydration: same width as the stored sidebar state, so nothing moves when the real one appears. */
 .sb-placeholder { width: 16rem; }
 html[data-sb="0"] .sb-placeholder { width: 3rem; }
+
+/* Chart columns and day labels take no focus outline when clicked. */
+.recharts-wrapper,
+.recharts-wrapper *,
+.recharts-surface {
+  outline: none !important;
+}

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { stepLabel, type S } from "@/lib/api";
 import { fmtDt, usd } from "@/lib/time";
 import { Load, Verdict } from "@/components/bits";
-import { HeaderFilter, csvParam, type Opt } from "@/components/header-filter";
+import { Th, ThFilter, csvParam, type Opt } from "@/components/header-filter";
 import { SlaText, nextSla } from "@/components/sla";
 import { IncidentSheet } from "@/components/detail-sheets";
 
@@ -48,7 +48,6 @@ export default function Incidents() {
   const set = (k: string) => (v: string[]) => qs.set({ [k]: v.join(",") || null });
   const now = asOf ?? sim?.frontier ?? new Date().toISOString();
   const byIncident = new Map((props.data ?? []).map((p) => [p.incident_id, p]));
-  const th = "whitespace-nowrap px-4 py-2 text-left font-normal";
   return (
     <>
       <Load q={q} empty="no incidents at this time" isEmpty={(d) => d.length === 0}>
@@ -68,7 +67,7 @@ export default function Incidents() {
           });
           const hidden = all.length - base.length;
           return (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-clip">
               <div className="mb-2 flex items-center gap-3 text-xs text-muted-foreground">
                 <span>
                   {d.length} incidents{text && ` matching “${text}”`}
@@ -79,61 +78,57 @@ export default function Incidents() {
                   </Button>
                 )}
               </div>
-              {d.length === 0 && <div className="py-3 text-muted-foreground">– no incidents match</div>}
-              {d.length > 0 && (
-                <table className="w-full min-w-[820px] text-left">
-                  <thead className="text-xs uppercase tracking-wide text-muted-foreground">
+              <table className="w-full min-w-[820px] text-left">
+                <thead className="text-xs uppercase tracking-wide text-muted-foreground">
+                  <tr>
+                    <Th>opened</Th>
+                    <Th>incident</Th>
+                    <ThFilter label="severity" options={SEVERITY} selected={fSev} onChange={set("severity")} />
+                    <ThFilter label="status" options={STATUS} selected={fStatus} onChange={set("status")} />
+                    <ThFilter label="proposal" options={PROPOSAL} selected={fProp} onChange={set("proposal")} />
+                    <Th>items</Th>
+                    <Th>value</Th>
+                    <ThFilter label="sla" options={SLA} selected={fSla} onChange={set("sla")} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.length === 0 && (
                     <tr>
-                      <th className={th}>incident</th>
-                      <th className={th}>
-                        <HeaderFilter label="severity" options={SEVERITY} selected={fSev} onChange={set("severity")} />
-                      </th>
-                      <th className={th}>
-                        <HeaderFilter label="status" options={STATUS} selected={fStatus} onChange={set("status")} />
-                      </th>
-                      <th className={th}>
-                        <HeaderFilter label="proposal" options={PROPOSAL} selected={fProp} onChange={set("proposal")} />
-                      </th>
-                      <th className={th}>items</th>
-                      <th className={th}>value</th>
-                      <th className={th}>
-                        <HeaderFilter label="sla" options={SLA} selected={fSla} onChange={set("sla")} />
-                      </th>
-                      <th className={th}>opened</th>
+                      <td colSpan={8} className="px-4 py-3 text-muted-foreground">
+                        0 incidents
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {d.map((i) => (
-                      <tr
-                        key={i.incident_id}
-                        tabIndex={0}
-                        onClick={() => open(i.incident_id)}
-                        onKeyDown={(k) => k.key === "Enter" && open(i.incident_id)}
-                        className={`cursor-pointer align-middle hover:bg-hover focus-visible:bg-hover focus-visible:outline-none ${selected === i.incident_id ? "bg-hover" : ""}`}
-                      >
-                        <td className="px-4 py-3">
-                          <div className="font-semibold">{i.title}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {i.incident_id} · {stepLabel(i.step)}
-                            {i.kind === "prevention_breach" && <span className="ml-2 text-accent-red">prevention breach</span>}
-                          </div>
-                        </td>
-                        <td className="px-4">{i.severity}</td>
-                        <td className="px-4">
-                          <Verdict v={i.status} />
-                        </td>
-                        <td className="whitespace-nowrap px-4 text-muted-foreground">{PROPOSAL.find((o) => o.v === proposalState(byIncident.get(i.incident_id)))?.label}</td>
-                        <td className="px-4">{i.affected_count}</td>
-                        <td className="px-4">{usd(i.value_at_stake_usd)}</td>
-                        <td className="whitespace-nowrap px-4">
-                          <SlaText i={i} />
-                        </td>
-                        <td className="whitespace-nowrap px-4 text-muted-foreground">{fmtDt(i.opened_at)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+                  )}
+                  {d.map((i) => (
+                    <tr
+                      key={i.incident_id}
+                      tabIndex={0}
+                      onClick={() => open(i.incident_id)}
+                      onKeyDown={(k) => k.key === "Enter" && open(i.incident_id)}
+                      className={`cursor-pointer align-middle hover:bg-hover focus-visible:bg-hover focus-visible:outline-none ${selected === i.incident_id ? "bg-hover" : ""}`}
+                    >
+                      <td className="w-44 whitespace-nowrap px-4 py-3 text-muted-foreground">{fmtDt(i.opened_at)}</td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold">
+                          {i.incident_id} · {stepLabel(i.step)}
+                          {i.kind === "prevention_breach" && <span className="ml-2 font-normal text-accent-red">prevention breach</span>}
+                        </div>
+                        <div className="text-xs text-muted-foreground">{i.title}</div>
+                      </td>
+                      <td className="px-4">{i.severity}</td>
+                      <td className="px-4">
+                        <Verdict v={i.status} />
+                      </td>
+                      <td className="whitespace-nowrap px-4 text-muted-foreground">{PROPOSAL.find((o) => o.v === proposalState(byIncident.get(i.incident_id)))?.label}</td>
+                      <td className="px-4">{i.affected_count}</td>
+                      <td className="px-4">{usd(i.value_at_stake_usd)}</td>
+                      <td className="whitespace-nowrap px-4">
+                        <SlaText i={i} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           );
         }}

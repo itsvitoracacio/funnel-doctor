@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Activity, BarChart3, ListChecks, Server, X } from "lucide-react";
+import { Activity, BarChart3, ListChecks, Server, Stethoscope, X } from "lucide-react";
 import { ClockCtx, useApi, useClock, useClockState, useHref, useQueryState } from "@/lib/hooks";
 import type { S } from "@/lib/api";
 import { fmtDt } from "@/lib/time";
@@ -26,6 +26,7 @@ import {
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 
@@ -72,7 +73,7 @@ function ShellInner({ children }: { children: ReactNode }) {
           <AppSidebar />
           <SidebarInset className="min-w-0">
             <TopBar setActionsEl={setActionsEl} />
-            <main className="w-full flex-1 px-4 pb-28 pt-5 sm:px-6">{children}</main>
+            <main className="w-full flex-1 px-4 pb-5 pt-5 sm:px-6">{children}</main>
           </SidebarInset>
         </SidebarProvider>
         {timeOpen && (
@@ -98,6 +99,27 @@ function ShellInner({ children }: { children: ReactNode }) {
   );
 }
 
+/** Name and collapse button on one row; collapsed, only the logo icon (it expands the sidebar). */
+function Brand() {
+  const { state, toggleSidebar } = useSidebar();
+  const href = useHref();
+  if (state === "collapsed")
+    return (
+      <button type="button" onClick={toggleSidebar} aria-label="expand sidebar" title="expand sidebar" className="flex size-8 items-center justify-center hover:bg-hover">
+        <Stethoscope className="size-4" />
+      </button>
+    );
+  return (
+    <div className="flex items-center justify-between gap-2 pl-2">
+      <Link href={href("/")} className="flex items-center gap-2 overflow-hidden whitespace-nowrap text-sm font-bold tracking-tight">
+        <Stethoscope className="size-4 shrink-0" />
+        Funnel Doctor
+      </Link>
+      <SidebarTrigger />
+    </div>
+  );
+}
+
 function AppSidebar() {
   const pathname = usePathname();
   const href = useHref();
@@ -107,14 +129,9 @@ function AppSidebar() {
   return (
     <Sidebar collapsible="icon" className="border-r">
       <SidebarHeader className="h-12 justify-center">
-        <Link href={href("/")} className="block overflow-hidden whitespace-nowrap px-2 text-sm font-bold tracking-tight">
-          Funnel Doctor
-        </Link>
+        <Brand />
       </SidebarHeader>
       <SidebarContent>
-        <div className="px-2">
-          <SidebarTrigger className="-ml-0.5" />
-        </div>
         <SidebarMenu className="px-2">
           {NAV.map((n) => {
             const on = n.href === "/" ? pathname === "/" || pathname.startsWith("/events") : pathname.startsWith(n.href);

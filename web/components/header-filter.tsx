@@ -1,5 +1,6 @@
 "use client";
 
+import type * as React from "react";
 import { ChevronDown } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
@@ -14,7 +15,7 @@ export function HeaderFilter({ label, options, selected, onChange }: { label: st
         <button
           type="button"
           onClick={(e) => e.stopPropagation()}
-          className={`-mx-1.5 inline-flex items-center gap-1 px-1.5 py-1 uppercase tracking-wide hover:bg-hover ${on ? "text-foreground" : ""}`}
+          className={`flex w-full items-center gap-1 px-4 py-2 text-left uppercase tracking-wide ${on ? "text-foreground" : ""}`}
           aria-label={`filter ${label}`}
         >
           {label}
@@ -44,3 +45,24 @@ export function HeaderFilter({ label, options, selected, onChange }: { label: st
 
 /** Selected values live in the URL as one comma-separated param. */
 export const csvParam = (s: string | null | undefined) => (s ? s.split(",").filter(Boolean) : []);
+
+/** Sticky header cell: stays under the top bar while the page scrolls; the whole cell takes the hover color. */
+const TH = "sticky top-12 z-10 whitespace-nowrap bg-background p-0 text-left font-normal hover:bg-hover";
+
+/** A plain header cell. */
+export function Th({ children, className = "" }: { children?: React.ReactNode; className?: string }) {
+  return (
+    <th className={`${TH} ${className}`}>
+      <div className="px-4 py-2">{children}</div>
+    </th>
+  );
+}
+
+/** A header cell holding a HeaderFilter, which fills the whole cell. */
+export function ThFilter(props: Parameters<typeof HeaderFilter>[0]) {
+  return (
+    <th className={TH}>
+      <HeaderFilter {...props} />
+    </th>
+  );
+}
