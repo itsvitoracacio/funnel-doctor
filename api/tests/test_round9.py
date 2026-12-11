@@ -75,7 +75,7 @@ def test_titles_name_the_group():
 def test_ids_stay_one_sequence_and_the_total_is_small(full):
     ids = [r["incident_id"] for r in full.execute("SELECT incident_id FROM incidents ORDER BY incident_id")]
     assert ids == [f"INC-{n:03d}" for n in range(1, len(ids) + 1)]
-    assert len(ids) == 6
+    assert len(ids) == 5
 
 
 def test_the_event_list_shows_one_incident_for_every_form_of_the_group(full):
@@ -89,19 +89,35 @@ def test_the_event_list_shows_one_incident_for_every_form_of_the_group(full):
 
 
 # ---------------------------------------------------------------- 2. trickle findings
-def test_quiet_auto_resolve_never_closes_an_incident_that_still_gets_findings(full):
-    rows = full.execute(
-        "SELECT incident_id, resolved_at FROM incidents WHERE resolution_kind = 'auto'"
+def test_nothing_resolves_on_its_own(full):
+    rows = full.execute("SELECT incident_id, resolved_at, resolution_kind, kind FROM incidents").fetchall()
+    assert rows and all(r["resolved_at"] is None and r["resolution_kind"] is None for r in rows)
+    assert not full.execute("SELECT 1 FROM incident_events WHERE kind = 'resolved'").fetchall()
+
+
+def test_one_routing_incident_for_the_unassigned_queue(full):
+    routing = full.execute(
+        "SELECT entity_key, title, opened_at::date d FROM incidents WHERE cause_id = 'generic:routed'"
     ).fetchall()
-    for r in rows:
-        later = full.execute(
-            "SELECT count(*) n FROM incident_findings WHERE incident_id = %s AND found_at > %s",
-            (r["incident_id"], r["resolved_at"]),
-        ).fetchone()["n"]
-        last = full.execute(
-            "SELECT max(found_at) m FROM incident_findings WHERE incident_id = %s", (r["incident_id"],)
-        ).fetchone()["m"]
-        assert later == 0 and r["resolved_at"] - last >= timedelta(days=7)
+    assert [(r["entity_key"], str(r["d"])) for r in routing] == [("routed:unassigned_queue", "2026-05-19")]
+    assert routing[0]["title"] == "Routing keeps failing: unassigned queue"
+
+
+def test_generic_incidents_group_by_step_not_by_form(full):
+    notified = full.execute(
+        "SELECT incident_id, entity_key, title FROM incidents WHERE cause_id = 'generic:notified'"
+    ).fetchall()
+    assert [(r["entity_key"], r["title"]) for r in notified] == [("notified", "Notification keeps failing")]
+    keys = {
+        r["entity_key"]
+        for r in full.execute("SELECT entity_key FROM incidents WHERE cause_id LIKE 'generic%'")
+    }
+    assert keys <= {
+        "routed:unassigned_queue",
+        "routed:owner_inactive",
+        "routed:no_routing_row",
+        *SYSTEM_STEPS,
+    }
 
 
 def test_findings_attach_to_the_open_incident_after_a_quiet_stretch(full):
@@ -126,7 +142,6 @@ def test_generic_incidents_cover_system_steps_only(full):
     assert [(r["cause_id"], str(r["d"])) for r in rows] == [
         ("generic:routed", "2026-05-19"),
         ("generic:notified", "2026-05-19"),
-        ("generic:routed", "2026-07-16"),
         ("1a", "2026-08-07"),
         ("3a", "2026-08-18"),
         ("2b", "2026-09-01"),
