@@ -37,7 +37,10 @@ ORDER BY i.opened_at, i.incident_id
 
 def derive_status(row: dict, as_of: datetime) -> IncidentStatus:
     if row["resolved_at"] and row["resolved_at"] <= as_of:
-        return "resolved"
+        until = row.get("monitoring_until")
+        if until is None:
+            return "resolved"  # no prevention check is live for this incident
+        return "monitoring" if as_of < until else "archived"
     if row["acknowledged_at"] and row["acknowledged_at"] <= as_of:
         return "acknowledged"
     return "open"
@@ -57,19 +60,25 @@ def sla_status(row: dict, as_of: datetime) -> SlaStatus:
 
 
 def _summary(row: dict, as_of: datetime) -> IncidentSummary:
+    status = derive_status(row, as_of)
+    ack_at = row["acknowledged_at"] if row["acknowledged_at"] and row["acknowledged_at"] <= as_of else None
+    res_at = row["resolved_at"] if row["resolved_at"] and row["resolved_at"] <= as_of else None
     return IncidentSummary(
         incident_id=row["incident_id"],
         cause_id=row["cause_id"],
         entity_key=row["entity_key"],
         step=row["step"],
         title=row["title"],
+        kind=row["kind"],
+        check_id=row["check_id"],
         severity=row["severity"],
-        status=derive_status(row, as_of),
+        status=status,
         opened_at=row["opened_at"],
-        acknowledged_at=row["acknowledged_at"]
-        if row["acknowledged_at"] and row["acknowledged_at"] <= as_of
-        else None,
-        resolved_at=row["resolved_at"] if row["resolved_at"] and row["resolved_at"] <= as_of else None,
+        acknowledged_at=ack_at,
+        acknowledged_by=row["acknowledged_by"] if ack_at else None,
+        resolved_at=res_at,
+        resolved_by=row["resolved_by"] if res_at else None,
+        monitoring_until=row["monitoring_until"] if res_at else None,
         affected_count=row["n"],
         value_at_stake_usd=float(row["v"]),
         sla=sla_status(row, as_of),

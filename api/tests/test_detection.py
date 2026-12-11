@@ -11,7 +11,7 @@ from app.engine import read
 from app.engine.runner import run_tick
 from app.main import app
 from app.routers.events import CONN
-from tests.s2_support import connect, empty_state, eod, tick_days
+from tests.s2_support import connect, empty_state, eod, iid, tick_days
 
 SPECIFIC = ("1a", "2b", "3a")
 END = eod(2026, 9, 30)
@@ -41,26 +41,29 @@ def specific(conn, as_of):
 
 def test_incidents_open_when_the_brief_says(world):
     assert specific(world, eod(2026, 7, 30)) == {}
-    assert "INC-1a-frm_demo_v2" in specific(world, eod(2026, 8, 7))
-    assert "INC-3a-mql-emea" not in specific(world, eod(2026, 8, 17))
-    assert "INC-3a-mql-emea" in specific(world, eod(2026, 8, 19))
-    assert not [i for i in specific(world, eod(2026, 8, 31)) if i.startswith("INC-2b")]
-    assert any(i.startswith("INC-2b") for i in specific(world, eod(2026, 9, 2)))
+    assert iid(world, "1a", "frm_demo_v2") in specific(world, eod(2026, 8, 7))
+    assert iid(world, "3a", "#mql-emea") not in specific(world, eod(2026, 8, 17))
+    assert iid(world, "3a", "#mql-emea") in specific(world, eod(2026, 8, 19))
+    assert not [i for i in specific(world, eod(2026, 8, 31)).values() if i.cause_id == "2b"]
+    assert any(i.cause_id == "2b" for i in specific(world, eod(2026, 9, 2)).values())
 
 
 def test_incidents_at_the_end_match_the_oracle(world):
     inc = specific(world, END)
     assert sorted(inc) == sorted(
         [
-            "INC-1a-frm_demo_v2", "INC-1a-frm_contact_v2", "INC-3a-mql-emea",
-            "INC-2b-AD-NA-02", "INC-2b-AD-NA-03", "INC-2b-AD-APAC-02",
+            iid(world, "1a", "frm_demo_v2"), iid(world, "1a", "frm_contact_v2"), iid(world, "3a", "#mql-emea"),
+            iid(world, "2b", "AD-NA-02"), iid(world, "2b", "AD-NA-03"), iid(world, "2b", "AD-APAC-02"),
         ]
     )  # fmt: skip
     for cause, n in ORACLE_CAUSE_COUNTS.items():
         assert sum(i.affected_count for i in inc.values() if i.cause_id == cause) == n
     assert all(i.status == "open" for i in inc.values())  # these causes never recover
-    assert inc["INC-3a-mql-emea"].value_at_stake_usd == 61 * VALUE_PER_LEAD_USD
-    assert inc["INC-3a-mql-emea"].severity == "critical" and inc["INC-1a-frm_demo_v2"].severity == "critical"
+    assert inc[iid(world, "3a", "#mql-emea")].value_at_stake_usd == 61 * VALUE_PER_LEAD_USD
+    assert (
+        inc[iid(world, "3a", "#mql-emea")].severity == "critical"
+        and inc[iid(world, "1a", "frm_demo_v2")].severity == "critical"
+    )
     assert {i.severity for i in inc.values() if i.cause_id == "2b"} == {"high"}
 
 
@@ -72,7 +75,7 @@ def test_severity_and_sla_follow_the_table(world):
 
 
 def test_sla_breaches_are_recorded_once(world):
-    d = read.incident_detail(world, "INC-3a-mql-emea", END)
+    d = read.incident_detail(world, iid(world, "3a", "#mql-emea"), END)
     kinds = [(e.kind, e.detail.get("which")) for e in d.timeline]
     assert kinds.count(("sla_breach", "ack")) == 1 and kinds.count(("sla_breach", "resolve")) == 1
     assert d.sla.ack_breached and d.sla.resolve_breached
@@ -80,11 +83,11 @@ def test_sla_breaches_are_recorded_once(world):
 
 
 def test_time_travel_is_a_filter(world):
-    early = read.incident_detail(world, "INC-3a-mql-emea", eod(2026, 8, 19))
-    late = read.incident_detail(world, "INC-3a-mql-emea", END)
+    early = read.incident_detail(world, iid(world, "3a", "#mql-emea"), eod(2026, 8, 19))
+    late = read.incident_detail(world, iid(world, "3a", "#mql-emea"), END)
     assert 0 < early.affected_count < late.affected_count == 61
     assert all(e.at <= eod(2026, 8, 19) for e in early.timeline)
-    assert read.incident_detail(world, "INC-3a-mql-emea", eod(2026, 8, 10)) is None
+    assert read.incident_detail(world, iid(world, "3a", "#mql-emea"), eod(2026, 8, 10)) is None
 
 
 def test_running_the_same_tick_twice_changes_nothing(world):
@@ -136,7 +139,7 @@ def test_events_filters_and_search(client):
     assert one["total"] == 1
 
 
-def test_event_detail_explains_a_failure(client):
+def test_event_detail_explains_a_failure(client, world):
     first = client.get("/api/events", params={"as_of": END.isoformat(), "cause_id": "3a", "limit": 1}).json()[
         "items"
     ][0]
@@ -145,7 +148,7 @@ def test_event_detail_explains_a_failure(client):
     assert [s["step"] for s in d["steps_detail"]] == list(d["steps"])
     assert steps["notified"]["status"] == "failed" and steps["notified"]["cause_id"] == "3a"
     assert "channel_not_found" in steps["notified"]["reason"] and steps["notified"]["lookups"]
-    assert d["incident"]["incident_id"] == "INC-3a-mql-emea"
+    assert d["incident"]["incident_id"] == iid(world, "3a", "#mql-emea")
     # time travel: before the item existed it is not found
     assert (
         client.get(f"/api/events/{first['item_id']}", params={"as_of": "2026-04-02T00:00:00Z"}).status_code
@@ -169,10 +172,12 @@ def test_event_detail_of_a_never_mql_and_a_territory_miss(client):
 def test_incident_endpoints(client, world):
     listing = client.get("/api/incidents", params={"as_of": END.isoformat()}).json()
     assert {i["incident_id"] for i in listing if i["cause_id"] in SPECIFIC} >= {
-        "INC-3a-mql-emea",
-        "INC-2b-AD-NA-02",
+        iid(world, "3a", "#mql-emea"),
+        iid(world, "2b", "AD-NA-02"),
     }
-    d = client.get("/api/incidents/INC-1a-frm_demo_v2", params={"as_of": END.isoformat()}).json()
+    d = client.get(
+        f"/api/incidents/{iid(world, '1a', 'frm_demo_v2')}", params={"as_of": END.isoformat()}
+    ).json()
     assert d["affected_count"] == 28 and 0 < len(d["sample_items"]) <= 10
     assert all(s["incident_id"] == d["incident_id"] for s in d["sample_items"])
     assert client.get("/api/incidents/INC-nope").status_code == 404
@@ -185,19 +190,17 @@ def test_incident_endpoints(client, world):
 
 
 def test_acknowledge_and_resolve(client, world):
+    na02 = iid(world, "2b", "AD-NA-02")
     world.execute("UPDATE sim_state SET frontier = %s", (END,))
-    a = client.post("/api/incidents/INC-2b-AD-NA-02/acknowledge", json={"note": "on it"}).json()
+    a = client.post(f"/api/incidents/{na02}/acknowledge", json={"note": "on it"}).json()
     assert a["status"] == "acknowledged" and a["acknowledged_at"] == END.isoformat().replace("+00:00", "Z")
-    again = client.post("/api/incidents/INC-2b-AD-NA-02/acknowledge").json()
+    again = client.post(f"/api/incidents/{na02}/acknowledge").json()
     assert again["acknowledged_at"] == a["acknowledged_at"]
     assert [e["kind"] for e in again["timeline"]].count("acknowledged") == 1
-    before = client.get("/api/incidents/INC-2b-AD-NA-02", params={"as_of": "2026-09-05T00:00:00Z"}).json()
+    before = client.get(f"/api/incidents/{na02}", params={"as_of": "2026-09-05T00:00:00Z"}).json()
     assert before["status"] == "open"  # the acknowledgement had not happened yet
-    r = client.post("/api/incidents/INC-2b-AD-NA-02/resolve").json()
-    assert (
-        r["status"] == "resolved"
-        and client.get("/api/incidents/INC-2b-AD-NA-02").json()["status"] == "resolved"
-    )
+    r = client.post(f"/api/incidents/{na02}/resolve").json()
+    assert r["status"] == "resolved" and client.get(f"/api/incidents/{na02}").json()["status"] == "resolved"
     assert client.post("/api/incidents/INC-nope/resolve").status_code == 404
 
 
