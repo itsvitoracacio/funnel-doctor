@@ -4,7 +4,7 @@ import { useState } from "react";
 import { post, refresh, type S } from "@/lib/api";
 import { useApi, useClock } from "@/lib/hooks";
 import { SIM_END, fmtDt } from "@/lib/time";
-import { advanceTo } from "@/components/shell";
+import { advanceTo } from "@/components/time-bar";
 import { H2, Kv, Load, Muted, State, Title } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
