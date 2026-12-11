@@ -114,6 +114,11 @@ def incident_for(trace: ItemTrace, index: dict[str, list[tuple[str, str]]]) -> s
     return rows[0][1] if rows else None
 
 
+def incident_ids_for(trace: ItemTrace, index: dict[str, list[tuple[str, str]]]) -> list[str]:
+    """Every incident, in any status, whose findings include the item, in opening order."""
+    return list(dict.fromkeys(iid for _, iid in index.get(trace.item.item_id, [])))
+
+
 def incident_summary(conn: psycopg.Connection, incident_id: str, as_of: datetime) -> IncidentSummary | None:
     row = conn.execute(
         _SELECT.format(where="AND i.incident_id = %(id)s"), {"a": as_of, "id": incident_id}
@@ -154,7 +159,11 @@ def incident_detail(
         snap = load_snapshot(conn, as_of)
         traces = trace_all(snap)
         index = incident_index(conn, as_of)
-        sample = [to_summary(traces[i], incident_for(traces[i], index)) for i in ids if i in traces]
+        sample = [
+            to_summary(traces[i], incident_for(traces[i], index), incident_ids_for(traces[i], index))
+            for i in ids
+            if i in traces
+        ]
     from app.learning.store import proposal_id_for_incident
 
     return IncidentDetail(

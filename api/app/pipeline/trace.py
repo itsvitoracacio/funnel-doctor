@@ -24,12 +24,12 @@ from app.pipeline.windows import window_end
 from app.schemas import STEPS, CheckResult, EventSummary, Lookup, StepResult
 
 LABELS = {
-    "capture": "Captured",
-    "mql_created": "MQL created",
-    "routed": "Routed",
-    "notified": "AD notified",
+    "capture": "Capture",
+    "mql_created": "MQL creation",
+    "routed": "Routing",
+    "notified": "Notification",
     "sales_activity": "Sales activity",
-    "status_updated": "Status updated",
+    "status_updated": "Status update",
 }
 SPECIFIC_CAUSES = ("1a", "2b", "3a")
 HARD_STEPS = ("mql_created", "routed", "notified")  # fail as soon as the row (or its absence) is observable
@@ -252,7 +252,9 @@ def trace_all(snap: Snapshot) -> dict[str, ItemTrace]:
 
 
 # ---------------------------------------------------------------- summaries
-def to_summary(t: ItemTrace, incident_id: str | None = None) -> EventSummary:
+def to_summary(
+    t: ItemTrace, incident_id: str | None = None, incident_ids: list[str] | None = None
+) -> EventSummary:
     i = t.item
     steps = {s.step: s.status for s in t.steps}
     health, outcome = health_outcome(steps)
@@ -280,6 +282,7 @@ def to_summary(t: ItemTrace, incident_id: str | None = None) -> EventSummary:
         cause_id=t.cause_id,
         failed_checks=t.failed_checks,
         incident_id=incident_id,
+        incident_ids=incident_ids or [],
     )
 
 
@@ -353,7 +356,7 @@ def _describe(snap: Snapshot, t: ItemTrace, s: StepEval, item: Item, m, A: datet
     lookups: list[Lookup] = []
     reason: str | None = None
     wend = t.window_end
-    skipped = "No MQL exists for this input, so there is nothing to {}."
+    skipped = "No MQL exists for this input, so {} cannot be evaluated."
     if code == "no_check":
         return (
             f"{LABELS[step]} is evaluated once a check for it is live.",
@@ -468,7 +471,7 @@ def _describe(snap: Snapshot, t: ItemTrace, s: StepEval, item: Item, m, A: datet
         return (
             f"{LABELS[step]} follows MQL creation.",
             "Not evaluated.",
-            skipped.format(LABELS[step].lower()),
+            skipped.format(LABELS[step]),
             lookups,
         )
 
