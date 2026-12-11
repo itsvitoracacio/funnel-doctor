@@ -2030,6 +2030,15 @@
             ],
             "title": "Window End"
           },
+          "incident_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Incident Ids",
+            "description": "Incidents (any status) whose findings include this row",
+            "default": []
+          },
           "steps": {
             "additionalProperties": {
               "type": "string",
@@ -2299,6 +2308,15 @@
               }
             ],
             "title": "Window End"
+          },
+          "incident_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Incident Ids",
+            "description": "Incidents (any status) whose findings include this row",
+            "default": []
           },
           "steps": {
             "additionalProperties": {
@@ -3294,6 +3312,22 @@
           "actor": {
             "type": "string",
             "title": "Actor"
+          },
+          "part": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "prevention",
+                  "fix"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part",
+            "description": "Which part is decided; null means both (legacy)"
           },
           "reason": {
             "anyOf": [

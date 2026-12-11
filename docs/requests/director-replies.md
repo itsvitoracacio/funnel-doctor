@@ -95,3 +95,50 @@ Tier 2, by 00:50 (everything must render fine while the lists are empty):
 ### Director
 
 I merge each PR when CI is green, rebase sessions on conflicts, and keep this file current. S1 stays closed.
+
+## Round 7: Vitor's review of the running app
+
+Clock times are UTC-3. Presentation about 02:20. Hard cut for merged code: 01:30. After that only deploy and rehearsal. Contract PR "round 7 contract" adds `EventSummary.incident_ids` and `ProposalDecision.part`; rebase on `dev` after it merges and run `bun run gen:api`. Do not edit `schemas.py`.
+
+### S2 (API), small, by 01:10
+
+1. Fill `EventSummary.incident_ids` for every row (any incident status, including archived), on list and detail.
+2. `POST /api/proposals/{id}/approve|reject` honor `part`: `prevention` and `fix` are decided separately. Approving `prevention` applies the check; approving `fix` moves it to `awaiting_confirmation`. Rejecting one part leaves the other. Reject still needs a reason. Null `part` keeps today's behavior.
+3. `GET /api/incidents/{id}` sample items already carry the total count; make sure the response has the full affected count so the UI can show "10 of 115".
+4. Step labels in any API text (reasons, alert text, titles) use the noun form: MQL creation, routing, notification, sales activity, status update, capture. Keep ids unchanged.
+5. Tests, report in `docs/requests/s2-round-7-report.md`.
+
+### S4 (UI), by 01:30. Order of work = order of value; ship in small PRs
+
+Ideal state, checked with Interceptor captures of every item:
+
+Global
+1. Step names show as nouns everywhere (tables, panels, chart legends, alerts text in the UI): Capture, MQL creation, Routing, Notification, Sales activity, Status update. One label map in `web/lib`, used everywhere.
+2. Hover and selected-row gray is one token, a tad lighter than today, used by tables, panel rows and buttons. Hovered rows that were white now use the same token.
+3. Sidebar: no layout shift. The nav icons keep the same vertical position open or closed; the collapse button sits above the Monitor item; the "Funnel Doctor" name never wraps (nowrap, clipped while the sidebar animates). On refresh the sidebar renders in its stored state from the first paint (read the state from a cookie or inline script before hydration) and the page shows no skeleton slide-in: a plain still placeholder, then data.
+4. Remove the Refresh and Export buttons everywhere.
+
+Monitor
+5. Column headers are clickable filters: Priority, Health, Outcome (and Step columns if easy) open a checkbox list. Remove the three dropdowns.
+6. Replace the Calls column with "Incident": the INC id(s) from `incident_ids`, or a dash. Health "failed" is regular weight, same as the rest. A "+ column" menu is a stretch goal; skip it unless time remains.
+7. Chart shows the last 60 days only, one column per day, oldest drops off as the as-of date moves. Legend items are the only bright elements; hovering a legend item dims the other series. Outlier days (such as 19 May) are clipped: cap the y-axis near the typical maximum and draw the clipped column with a visible break near the top and a small label with the true number.
+8. The chart header and the table header stay fixed; only table rows scroll; no empty space under the table.
+
+Weekly
+9. All three charts are XmR process behavior charts: line with a dot on each week, a center line and upper and lower natural process limits (mean ± 2.66 × average moving range), computed in the browser from the weekly series. Highlight signals: a point outside the limits, and 8 points in a row on one side of the center line. Reported and Corrected use two clearly different colors (no two grays). Legend uses the app's design tokens. The definitions section goes away; each definition becomes a tooltip on the series name. A one-line note under the title explains how to read the limits.
+
+System
+10. Each panel gets a title, one sentence on what it shows, and what a healthy state looks like next to the value ("expected: 0 failed in the last 24 h"). Failing values say so in words as well as color.
+
+Incidents
+11. Table uses the Monitor table's row padding and hover style. Header filters like Monitor: Severity, Status, SLA status (within / breached), Proposal state (none / proposed / prevention approved / fix awaiting / rejected). Resolved incidents under monitoring stay visible by default. All status and severity chips share one font weight. The SLA column shows time left or over, in days, hours and minutes, for the next due step (acknowledge, then resolve).
+12. Panel header: INC id and state on the left; Acknowledge and Resolve buttons on the right, square corners, mono font. Next action is black (primary); the other is outlined and disabled. Resolve is disabled until acknowledged; Acknowledge is disabled after.
+13. Date block: each field is label, then date, then a third line. Opened / Acknowledged / Resolved show the person on the third line; "Acknowledge by" / "Resolve by" show "3 h left", "2 h over" or "ok" on the third line. Nothing wraps. Acknowledged and resolved keep a visible record (who and when) forever, also if the deadline was missed.
+14. Tabs: Timeline and Alerts are two tabs. "Affected sample" shows "10 of 115" next to its title.
+15. Remove the Calls box and the separate Diagnosis box. The tab and its sections are named after the loop: Scope, Diagnosis, Prevention, Fix (the Proposal content split into those four, short and readable). Hypothesis name, support data and root cause live in Diagnosis. Confidence belongs to the proposal and shows next to it.
+16. Prevention and Fix each have their own Approve and Reject (reject asks for a reason), using `part`. Once the fix is approved, the Fix section lists the affected rows (from the incident sample, link to Monitor filtered by the incident) with a "Mark fixed" per proposal as today; per-row marking is out of scope.
+
+Report in `docs/requests/s4-round-7-report.md`, listing each numbered item as done, partial or skipped.
+
+### Director
+Merge each PR on green CI. Vercel stays frozen. Deploy only after S4 and S2 are merged or 01:30, whichever comes first.
