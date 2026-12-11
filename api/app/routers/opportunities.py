@@ -1,13 +1,12 @@
 """GET /api/opportunities: per week, the inputs worked on with no status change. Owner: Session 2.
 
-The response models live here until the director moves them to `schemas.py` (docs/requests/s2-to-director-opportunities-schema.md).
+Weeks run oldest first, from the first week of the replay to `as_of`.
 """
 
 from datetime import datetime
 
 import psycopg
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
 
 from app.data.weekly import weeks_as_of
 from app.engine.opportunities import opportunities
@@ -15,20 +14,9 @@ from app.engine.read import incident_for, incident_ids_for, incident_index
 from app.pipeline.source import load_snapshot
 from app.pipeline.trace import to_summary
 from app.routers.events import CONN, _utc
-from app.schemas import EventSummary
+from app.schemas import Opportunities, OpportunityWeek
 
 router = APIRouter(prefix="/api/opportunities", tags=["opportunities"])
-
-
-class OpportunityWeek(BaseModel):
-    week_start: datetime = Field(description="Monday 00:00 UTC of the week of the MQL")
-    count: int = Field(description="Inputs with sales activity in the window and no status change")
-    sample_items: list[EventSummary] = Field(default=[], description="Up to 5, earliest first")
-
-
-class Opportunities(BaseModel):
-    weeks: list[OpportunityWeek]
-    total: int
 
 
 @router.get("", response_model=Opportunities)

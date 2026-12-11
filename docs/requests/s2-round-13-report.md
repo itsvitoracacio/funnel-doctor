@@ -44,3 +44,17 @@ The response models are in `routers/opportunities.py` because `schemas.py` has n
 - The hosted dev database has not been replayed with this change; it needs the rerun after merge.
 - Rewind (S1) was not exercised against the new breach and monitoring rules.
 - `Incident.status` reads `monitoring` after a seeded resolve; S4's panel and S5's verify steps that expect `resolved` for seeded incidents were not checked.
+
+## Follow-up: schema move and the panel check
+
+`OpportunityWeek` and `Opportunities` now live in `schemas.py`; names unchanged (`weeks`, `week_start`, `count`, `sample_items`, `total`; weeks oldest first). `docs/openapi.json` and `web/lib/api-types.ts` are regenerated. The request file `s2-to-director-opportunities-schema.md` is answered.
+
+Incident panel, seeded replay to 2026-10-08 with INC-003 (1a) resolved on 2026-09-05 and INC-004 (3a) on 2026-09-30, local API and web dev server, real Chrome via Interceptor. Read from the page text of the open panel:
+
+- INC-004 reads `monitoring` in the list (amber dot) and in the panel header. The panel shows RESOLVED `2026-09-30 23:59Z` with the actor, and MONITORING UNTIL `2026-10-30 23:59Z`.
+- INC-003 reads `archived` in the panel (RESOLVED `2026-09-05`, MONITORING UNTIL `2026-10-05`). The list hides it behind "show 1 resolved".
+- The Acknowledge and Resolve buttons are present but disabled on both.
+- Both still print "ACKNOWLEDGE BY … late 42 d" and "RESOLVE BY … late 28 d": the lateness is measured to the viewed `as_of`, not to the moment of the resolve. The list's SLA cell shows "resolve" with "50 d over" for the monitoring incident. These are S4's labels over `sla.*_breached`, which the API computes against `resolved_at` when set (`ack_breached` uses `as_of` while unacknowledged).
+- INC-003's Scope reads a dash: after its resolve the incident holds 30 findings (the other 18 went to the breach incident INC-006), and the cut search finds no pure cut for them.
+
+Not verified: the screenshots (`~/Downloads/s2-inc004-monitoring.png`, `s2-inc003-archived.png`) do not show the open panel; the panel is a side sheet the DOM-render capture cannot draw, and one capture landed on another session's tab. The statuses above come from the page text, not pixels.

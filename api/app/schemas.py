@@ -211,6 +211,19 @@ class IncidentDetail(IncidentSummary):
     timeline: list[TimelineEntry] = []
 
 
+class OpportunityWeek(BaseModel):
+    week_start: datetime = Field(description="Monday 00:00 UTC of the week of the MQL")
+    count: int = Field(description="Inputs with sales activity in the window and no status change")
+    sample_items: list[EventSummary] = Field(default=[], description="Up to 5, earliest first")
+
+
+class Opportunities(BaseModel):
+    weeks: list[OpportunityWeek] = Field(
+        description="Oldest first, every week from the first of the replay to as_of, zero counts included"
+    )
+    total: int
+
+
 class IncidentAction(BaseModel):
     note: str | None = None
     actor: str | None = Field(
