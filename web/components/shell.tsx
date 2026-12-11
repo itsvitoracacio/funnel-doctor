@@ -1,15 +1,15 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Activity, BarChart3, ListChecks, Server, Stethoscope, X } from "lucide-react";
+import { Activity, BarChart3, ListChecks, Server, X } from "lucide-react";
 import { ClockCtx, useApi, useClock, useClockState, useHref, useQueryState } from "@/lib/hooks";
 import type { S } from "@/lib/api";
 import { fmtDt } from "@/lib/time";
 import { ActorFooter } from "@/components/actor-dialog";
-import { DeLorean } from "@/components/delorean";
 import { TimeBar } from "@/components/time-bar";
 import { Input } from "@/components/ui/input";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
@@ -77,7 +77,7 @@ function ShellInner({ children }: { children: ReactNode }) {
           </SidebarInset>
         </SidebarProvider>
         {timeOpen && (
-          <div className="fixed bottom-16 left-1/2 z-40 w-[min(84rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-lg border bg-background p-3 shadow-lg sm:bottom-4">
+          <div className="fixed inset-x-0 bottom-16 z-40 mx-auto w-fit max-w-[calc(100vw-1.5rem)] rounded-lg border bg-background p-3 shadow-lg sm:bottom-4">
             <TimeBar />
           </div>
         )}
@@ -92,12 +92,14 @@ function ShellInner({ children }: { children: ReactNode }) {
             timeOpen && "bg-hover",
           )}
         >
-          <DeLorean className="w-10" />
+          <Image src="/time-travel.png" alt="" width={40} height={40} className="size-10 rounded-full" />
         </button>
       </ShellCtx.Provider>
     </ClockCtx.Provider>
   );
 }
+
+const Logo = ({ className }: { className?: string }) => <Image src="/funnel-doctor-icon.png" alt="" width={42} height={52} className={cn("size-5 object-contain", className)} />;
 
 /** Name and collapse button on one row; collapsed, only the logo icon (it expands the sidebar). */
 function Brand() {
@@ -106,13 +108,13 @@ function Brand() {
   if (state === "collapsed")
     return (
       <button type="button" onClick={toggleSidebar} aria-label="expand sidebar" title="expand sidebar" className="flex size-8 items-center justify-center hover:bg-hover">
-        <Stethoscope className="size-4" />
+        <Logo />
       </button>
     );
   return (
     <div className="flex items-center justify-between gap-2 pl-2">
       <Link href={href("/")} className="flex items-center gap-2 overflow-hidden whitespace-nowrap text-sm font-bold tracking-tight">
-        <Stethoscope className="size-4 shrink-0" />
+        <Logo className="shrink-0" />
         Funnel Doctor
       </Link>
       <SidebarTrigger />

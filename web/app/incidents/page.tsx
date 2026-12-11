@@ -7,7 +7,9 @@ import { fmtDt, usd } from "@/lib/time";
 import { Load, Verdict } from "@/components/bits";
 import { Th, ThFilter, csvParam, type Opt } from "@/components/header-filter";
 import { SlaText, nextSla } from "@/components/sla";
-import { IncidentSheet } from "@/components/detail-sheets";
+import { EventSheet, IncidentSheet } from "@/components/detail-sheets";
+import { OpportunitiesTab, WatchlistTab } from "@/components/watch-tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const SEVERITY: Opt[] = ["critical", "high", "medium"].map((v) => ({ v, label: v }));
 const STATUS: Opt[] = ["open", "acknowledged", "monitoring", "resolved", "archived"].map((v) => ({ v, label: v }));
@@ -48,8 +50,16 @@ export default function Incidents() {
   const set = (k: string) => (v: string[]) => qs.set({ [k]: v.join(",") || null });
   const now = asOf ?? sim?.frontier ?? new Date().toISOString();
   const byIncident = new Map((props.data ?? []).map((p) => [p.incident_id, p]));
+  const tab = qs.get("tab") === "watchlist" || qs.get("tab") === "opportunities" ? qs.get("tab")! : "incidents";
   return (
     <>
+      <Tabs value={tab} onValueChange={(v) => qs.set({ tab: v === "incidents" ? null : v })}>
+        <TabsList>
+          <TabsTrigger value="incidents">Incidents</TabsTrigger>
+          <TabsTrigger value="watchlist">Watchlist</TabsTrigger>
+          <TabsTrigger value="opportunities">Opportunities</TabsTrigger>
+        </TabsList>
+        <TabsContent value="incidents" className="pt-4">
       <Load q={q} empty="no incidents at this time" isEmpty={(d) => d.length === 0}>
         {(all) => {
           const hiddenByDefault = (i: S["IncidentSummary"]) => i.status === "resolved" || i.status === "archived";
@@ -133,7 +143,16 @@ export default function Incidents() {
           );
         }}
       </Load>
+        </TabsContent>
+        <TabsContent value="watchlist">
+          <WatchlistTab />
+        </TabsContent>
+        <TabsContent value="opportunities">
+          <OpportunitiesTab />
+        </TabsContent>
+      </Tabs>
       <IncidentSheet />
+      <EventSheet />
     </>
   );
 }

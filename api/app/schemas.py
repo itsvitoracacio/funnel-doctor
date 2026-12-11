@@ -45,6 +45,10 @@ class SimState(BaseModel):
     sim_end: datetime
     frontier: datetime = Field(description="Furthest virtual time processed. Alerts go out only up to here.")
     tick_seconds: int
+    detection_mode: Literal["seeded", "learning"] = Field(
+        default="seeded",
+        description="How incidents are found: the seeded rules, or the learning loop (SPEC 12)",
+    )
 
 
 # ---------- events ----------
@@ -209,6 +213,19 @@ class IncidentDetail(IncidentSummary):
     sample_items: list[EventSummary] = Field(default=[], description="Up to 10 affected items")
     deliveries: list[AlertDelivery] = []
     timeline: list[TimelineEntry] = []
+
+
+class OpportunityWeek(BaseModel):
+    week_start: datetime = Field(description="Monday 00:00 UTC of the week of the MQL")
+    count: int = Field(description="Inputs with sales activity in the window and no status change")
+    sample_items: list[EventSummary] = Field(default=[], description="Up to 5, earliest first")
+
+
+class Opportunities(BaseModel):
+    weeks: list[OpportunityWeek] = Field(
+        description="Oldest first, every week from the first of the replay to as_of, zero counts included"
+    )
+    total: int
 
 
 class IncidentAction(BaseModel):

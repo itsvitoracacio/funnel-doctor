@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1012 440" role="img" aria-label="Today, seeded mode: steps 1 to 4 can fail and lead to a grouped incident, an AI diagnosis and an alert. Failures at steps 5 and 6 only show as unworked, with no incident."><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#111111"/></marker></defs>
+<text x="30" y="28" text-anchor="start" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#111111">Every input (form submission or list import), checked on each daily tick</text>
+<rect x="30" y="50" width="240" height="46" rx="3" fill="#ffffff" stroke="#111111" stroke-width="1.5"/>
+<text x="40" y="69" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#111111">1  capture</text>
+<text x="40" y="85" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">form or import is recorded</text>
+<line x1="150" y1="96" x2="150" y2="116" stroke="#111111" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="158" y="111" text-anchor="start" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">ok</text>
+<rect x="30" y="116" width="240" height="46" rx="3" fill="#ffffff" stroke="#111111" stroke-width="1.5"/>
+<text x="40" y="135" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#111111">2  MQL created?</text>
+<text x="40" y="151" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">MQL exists 15 min after submit</text>
+<line x1="150" y1="162" x2="150" y2="182" stroke="#111111" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="158" y="177" text-anchor="start" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">ok</text>
+<rect x="30" y="182" width="240" height="46" rx="3" fill="#ffffff" stroke="#111111" stroke-width="1.5"/>
+<text x="40" y="201" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#111111">3  routed?</text>
+<text x="40" y="217" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">assigned to an active owner</text>
+<line x1="150" y1="228" x2="150" y2="248" stroke="#111111" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="158" y="243" text-anchor="start" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">ok</text>
+<rect x="30" y="248" width="240" height="46" rx="3" fill="#ffffff" stroke="#111111" stroke-width="1.5"/>
+<text x="40" y="267" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#111111">4  alert sent?</text>
+<text x="40" y="283" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">alert row within 15 min of MQL</text>
+<line x1="150" y1="294" x2="150" y2="314" stroke="#111111" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="158" y="309" text-anchor="start" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">ok</text>
+<rect x="30" y="314" width="240" height="46" rx="3" fill="#fff4e8" stroke="#c2410c" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="40" y="333" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#111111">5  sales activity?</text>
+<text x="40" y="349" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">sales logs an activity in window</text>
+<line x1="150" y1="360" x2="150" y2="380" stroke="#111111" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="158" y="375" text-anchor="start" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">ok</text>
+<rect x="30" y="380" width="240" height="46" rx="3" fill="#fff4e8" stroke="#c2410c" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="40" y="399" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#111111">6  status updated?</text>
+<text x="40" y="415" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">status changes after activity</text>
+<line x1="270" y1="73" x2="300" y2="73" stroke="#111111" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="300" y="53" width="462" height="40" rx="3" fill="#ffffff" stroke="#111111" stroke-width="1.5"/>
+<text x="310" y="69" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#111111">generic</text>
+<text x="310" y="85" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">the capture step itself failed (rare)</text>
+<line x1="270" y1="139" x2="300" y2="139" stroke="#111111" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="300" y="119" width="295" height="40" rx="3" fill="#f1f1f1" stroke="#111111" stroke-width="1.5"/>
+<text x="310" y="135" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#111111">cause 1a</text>
+<text x="310" y="151" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">form outage: 3+ unmatched in 14 days</text>
+<text x="606" y="143" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">or</text>
+<rect x="617" y="119" width="145" height="40" rx="3" fill="#ffffff" stroke="#111111" stroke-width="1.5"/>
+<text x="627" y="135" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#111111">generic</text>
+<text x="627" y="151" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">any other failure</text>
+<line x1="270" y1="205" x2="300" y2="205" stroke="#111111" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="300" y="185" width="295" height="40" rx="3" fill="#f1f1f1" stroke="#111111" stroke-width="1.5"/>
+<text x="310" y="201" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#111111">cause 2b</text>
+<text x="310" y="217" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">sent to the old AD of a territory change</text>
+<text x="606" y="209" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">or</text>
+<rect x="617" y="185" width="145" height="40" rx="3" fill="#ffffff" stroke="#111111" stroke-width="1.5"/>
+<text x="627" y="201" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#111111">generic</text>
+<text x="627" y="217" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">queue / owner left</text>
+<line x1="270" y1="271" x2="300" y2="271" stroke="#111111" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="300" y="251" width="295" height="40" rx="3" fill="#f1f1f1" stroke="#111111" stroke-width="1.5"/>
+<text x="310" y="267" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#111111">cause 3a</text>
+<text x="310" y="283" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">alert delivered = false</text>
+<text x="606" y="275" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">or</text>
+<rect x="617" y="251" width="145" height="40" rx="3" fill="#ffffff" stroke="#111111" stroke-width="1.5"/>
+<text x="627" y="267" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#111111">generic</text>
+<text x="627" y="283" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">no alert row</text>
+<line x1="762" y1="73" x2="778" y2="73" stroke="#111111" stroke-width="1.5"/>
+<line x1="762" y1="139" x2="778" y2="139" stroke="#111111" stroke-width="1.5"/>
+<line x1="762" y1="205" x2="778" y2="205" stroke="#111111" stroke-width="1.5"/>
+<line x1="762" y1="271" x2="778" y2="271" stroke="#111111" stroke-width="1.5"/>
+<line x1="778" y1="73" x2="778" y2="271" stroke="#111111" stroke-width="1.5"/>
+<line x1="778" y1="108" x2="796" y2="108" stroke="#111111" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="796" y="56" width="205" height="118" rx="3" fill="#ffffff" stroke="#111111" stroke-width="1.5"/>
+<text x="806" y="79" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#111111">Group by what explains it</text>
+<text x="806" y="95" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">1a  the changelog change</text>
+<text x="806" y="111" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">2b  the territory change</text>
+<text x="806" y="127" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">3a  the Slack channel</text>
+<text x="806" y="143" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">generic  same step, form</text>
+<text x="806" y="159" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">(routing: same reason)</text>
+<rect x="796" y="190" width="205" height="56" rx="3" fill="#ffffff" stroke="#111111" stroke-width="1.5"/>
+<text x="806" y="206" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#111111">Incident opens</text>
+<text x="806" y="222" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">1a 2b 3a: at once</text>
+<text x="806" y="238" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">generic: 15+ in 28 days</text>
+<rect x="796" y="280" width="205" height="56" rx="3" fill="#eaf1ff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="806" y="296" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#111111">AI diagnosis  M1</text>
+<text x="806" y="312" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">evidence + 5 lookup tools</text>
+<text x="806" y="328" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">reason, root cause, fix</text>
+<rect x="796" y="370" width="205" height="40" rx="3" fill="#ffffff" stroke="#111111" stroke-width="1.5"/>
+<text x="806" y="386" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#111111">Slack + email alert</text>
+<text x="806" y="402" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">with SLA</text>
+<line x1="898" y1="174" x2="898" y2="190" stroke="#111111" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="898" y1="246" x2="898" y2="280" stroke="#111111" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="898" y1="336" x2="898" y2="370" stroke="#111111" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="270" y1="337" x2="300" y2="337" stroke="#c2410c" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+<line x1="270" y1="403" x2="300" y2="403" stroke="#c2410c" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+<rect x="300" y="314" width="462" height="112" rx="3" fill="#fff4e8" stroke="#c2410c" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="310" y="350" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#111111">Shown as unworked, and nothing else</text>
+<text x="310" y="366" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">Monitor lists it, Weekly counts it.</text>
+<text x="310" y="382" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">No incident, no alert, no root-cause step.</text>
+<text x="310" y="398" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="11" font-weight="400" fill="#444444">Type 2 (sales dynamics) and type 3 (status gap) land here.</text>
+</svg>
