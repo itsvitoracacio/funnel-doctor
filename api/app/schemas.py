@@ -60,7 +60,9 @@ class EventSummary(BaseModel):
     assigned_to: str | None = None
     priority: Literal["P1", "P2"] | None = None
     window_end: datetime | None = None
-    incident_ids: list[str] = Field(default=[], description="Incidents (any status) whose findings include this row")
+    incident_ids: list[str] = Field(
+        default=[], description="Incidents (any status) whose findings include this row"
+    )
     steps: dict[Step, StepStatus]
     verdict: Verdict = Field(
         description="Legacy three-way verdict. The table shows `health` and `outcome` instead."
