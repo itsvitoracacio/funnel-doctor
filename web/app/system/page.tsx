@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 import { post, refresh, type S } from "@/lib/api";
-import { useApi, useClock } from "@/lib/hooks";
+import { useApi, useClock, useQueryState } from "@/lib/hooks";
 import { SIM_END, fmtDt } from "@/lib/time";
 import { advanceTo } from "@/components/time-bar";
 import { H2, Kv, Load, Muted, State, Title } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { HowItWorks } from "@/components/how-it-works";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 function Checks({ c }: { c: Record<string, unknown> }) {
   return (
@@ -28,6 +30,28 @@ const Blurb = ({ children }: { children: React.ReactNode }) => <p className="-mt
 const Expect = ({ children }: { children: React.ReactNode }) => <span className="ml-3 text-xs text-muted-foreground">{children}</span>;
 
 export default function System() {
+  const qs = useQueryState();
+  const tab = qs.get("tab") === "how" ? "how" : "system";
+  return (
+    <>
+      <Title sub="health of the system itself, and the simulation clock">system</Title>
+      <Tabs value={tab} onValueChange={(v) => qs.set({ tab: v === "how" ? "how" : null })}>
+        <TabsList>
+          <TabsTrigger value="system">System</TabsTrigger>
+          <TabsTrigger value="how">How it works</TabsTrigger>
+        </TabsList>
+        <TabsContent value="system">
+          <SystemTab />
+        </TabsContent>
+        <TabsContent value="how">
+          <HowItWorks />
+        </TabsContent>
+      </Tabs>
+    </>
+  );
+}
+
+function SystemTab() {
   const clock = useClock();
   const health = useApi<S["Health"]>("/api/health");
   const beats = useApi<S["Heartbeat"][]>("/api/health/heartbeats", { limit: 20 });
@@ -54,8 +78,6 @@ export default function System() {
 
   return (
     <>
-      <Title sub="health of the system itself, and the simulation clock">system</Title>
-
       <H2>API health</H2>
       <Blurb>Whether the API answers, and which environment and version are running.</Blurb>
       <Load q={health} rows={1}>
